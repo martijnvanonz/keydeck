@@ -145,7 +145,7 @@ pub fn project(look: &Look, lit: bool) -> Source {
         "{START}{}<rect x='7' y='82' width='102' height='27' fill='{}'/>{icon}{}<rect {TILE} fill='#fff' fill-opacity='{light}'/><rect {TRACK} stroke='#08080a' stroke-width='9'/></svg>",
         tile(blend(look.colour, WHITE, 0.2), blend(look.colour, BLACK, 0.22)),
         hex(blend(look.colour, BLACK, 0.55)),
-        big_letters(&name, 100, 13, "#fff"),
+        big_letters(&name, 100, if name.chars().count() > 11 { 11 } else { 13 }, "#fff"),
     ))
 }
 
