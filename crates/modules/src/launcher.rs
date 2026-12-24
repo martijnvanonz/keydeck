@@ -102,7 +102,7 @@ fn read(settings: &Map<String, Value>) -> Key {
                 } else {
                     (58.0, 54.0)
                 };
-                draw::icon(svg, Paint::Silver, y, size, 2.4)
+                draw::icon(svg, Paint::Silver, y, size, 3.1)
             }
             _ => {
                 let (y, size) = if label.is_some() { (47, 50) } else { (58, 80) };

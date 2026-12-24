@@ -211,7 +211,7 @@ fn draw_key(key: &Key, silent: bool) -> Source {
     } else {
         56.0
     };
-    draw::key(&draw::icon(svg, paint, 58.0, size, 2.7), key.down)
+    draw::key(&draw::icon(svg, paint, 58.0, size, 3.5), key.down)
 }
 
 #[cfg(test)]

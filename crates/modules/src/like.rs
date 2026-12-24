@@ -224,8 +224,8 @@ impl Likes {
 
 fn picture(heart: Heart, down: bool) -> Source {
     const HEART: &str = include_str!("../icons/heart.svg");
-    let large = |svg: &str, paint| draw::icon(svg, paint, 58.0, 56.0, 2.7);
-    let small = |text: &str| draw::icon(HEART, Paint::Soft, 47.0, 42.0, 2.4) + &draw::label(text);
+    let large = |svg: &str, paint| draw::icon(svg, paint, 58.0, 56.0, 3.5);
+    let small = |text: &str| draw::icon(HEART, Paint::Soft, 47.0, 42.0, 3.0) + &draw::label(text);
     let content = match heart {
         Heart::Liked(true) => {
             let full = HEART.replacen("fill=\"none\"", "fill=\"#2ee672\" fill-opacity=\"0.2\"", 1);
