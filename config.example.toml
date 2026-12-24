@@ -7,33 +7,66 @@
 #   type        what the key is, as "module.type"
 #   settings    extra settings of that type
 #   tap, double_tap, triple_tap, long_press
-#               the action of each gesture. Without double_tap and triple_tap, a tap acts at once.
+#               the action of each gesture. With only a tap, the key acts at once.
+#
+# Types:
+#   media.mute, media.volume_down, media.volume_up, media.previous, media.play_pause, media.next,
+#   media.brightness_down, media.brightness_up
+#               the name after the dot is also an action for a gesture
+#   launcher.open
+#               settings: open (an app, a file or a web page), label, icon (SVG, PNG or JPEG file), colour
 
 [[pages]]
-name = "test"
+name = "music"
 
 [[pages.keys]]
 key = 1
-type = "test.counter"
+type = "media.mute"
 
 [[pages.keys]]
 key = 2
-type = "test.counter"
-settings = { colour = "#2f9e5b" }
-tap = "one"
-double_tap = "two"
-triple_tap = "three"
-long_press = "long"
+type = "media.volume_down"
+
+[[pages.keys]]
+key = 3
+type = "media.volume_up"
+
+[[pages.keys]]
+key = 4
+type = "media.previous"
 
 [[pages.keys]]
 key = 5
-type = "test.light"
-settings = { colour = "#b9543f" }
+type = "media.play_pause"
+double_tap = "next"
+triple_tap = "previous"
 
-[[pages]]
-name = "test 2"
+[[pages.keys]]
+key = 6
+type = "media.next"
+
+[[pages.keys]]
+key = 7
+type = "media.brightness_down"
+
+[[pages.keys]]
+key = 8
+type = "launcher.open"
+settings = { open = "/Applications/Spotify.app" }
 
 [[pages.keys]]
 key = 9
-type = "test.counter"
-settings = { colour = "#8250dc" }
+type = "media.brightness_up"
+
+[[pages]]
+name = "links"
+
+[[pages.keys]]
+key = 1
+type = "launcher.open"
+settings = { open = "https://github.com", label = "GitHub", colour = "#24292f" }
+
+[[pages.keys]]
+key = 2
+type = "launcher.open"
+settings = { open = "~/Downloads", label = "Downloads" }

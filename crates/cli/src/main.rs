@@ -11,12 +11,14 @@ use keydeck_device::fake::FakeSurface;
 use keydeck_device::mx_keypad::{Access, MxKeypad};
 use keydeck_device::{Event, Picture, Surface};
 use keydeck_engine::gesture::{Gesture, Gestures, Wanted};
-use keydeck_engine::Config;
+use keydeck_engine::{Config, StartModule};
 use keydeck_platform::load::CalmSwitch;
 use keydeck_platform::logi::LogiPause;
 
 const USAGE: &str = "\
 keydeck run   [settings]   the real program; settings: ~/.config/keydeck/config.toml
+keydeck pictures <folder> [settings]
+                           saves a picture of each page, without a keypad
 
 keydeck demo  [seconds]    colours on all keys; a push makes a key white
 keydeck gestures [seconds] tap = blue, double = green, triple = orange, long = purple
@@ -48,11 +50,7 @@ fn main() -> anyhow::Result<()> {
         return handle.save_png(path);
     }
     if command == "run" {
-        let path = match args.get(1) {
-            Some(path) => PathBuf::from(path),
-            None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?)
-                .join(".config/keydeck/config.toml"),
-        };
+        let path = settings_path(args.get(1))?;
         // None: the load of the Mac decides.
         let calm = if has("--calm") {
             Some(true)
@@ -60,6 +58,9 @@ fn main() -> anyhow::Result<()> {
             has("--no-calm").then_some(false)
         };
         return run(&path, has("--exclusive"), has("--keep-logi"), calm);
+    }
+    if command == "pictures" {
+        return pictures(args.get(1).context(USAGE)?, &settings_path(args.get(2))?);
     }
     if !["demo", "gestures", "speed", "idle"].contains(&command) {
         println!("{USAGE}");
@@ -97,15 +98,45 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
+fn settings_path(arg: Option<&String>) -> anyhow::Result<PathBuf> {
+    if let Some(path) = arg {
+        return Ok(path.into());
+    }
+    let home = std::env::var_os("HOME").context("HOME is not set")?;
+    Ok(PathBuf::from(home).join(".config/keydeck/config.toml"))
+}
+
+fn load(path: &Path) -> anyhow::Result<(Config, Vec<StartModule>)> {
+    let modules = keydeck_modules::all();
+    let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
+    let keys = keydeck_device::mx_keypad::info().screens().count() as u8;
+    Ok((Config::load(path, &types, keys)?, modules))
+}
+
+fn pictures(folder: &str, settings: &Path) -> anyhow::Result<()> {
+    let (config, modules) = load(settings)?;
+    let pages = config.pages.len();
+    let (surface, keypad) = FakeSurface::mx_keypad();
+    let next_page = 10;
+    let engine = keydeck_engine::start(Box::new(surface), config, modules)?;
+    std::fs::create_dir_all(folder)?;
+    for page in 1..=pages {
+        // The first page also loads the fonts.
+        std::thread::sleep(Duration::from_secs(2));
+        let path = Path::new(folder).join(format!("page-{page}.png"));
+        keypad.save_png(&path)?;
+        println!("{}", path.display());
+        keypad.push(next_page);
+    }
+    engine.stop()
+}
+
 /// How often the load of the Mac is read, for calm mode.
 const LOAD_EACH: Duration = Duration::from_secs(5);
 
 fn run(path: &Path, exclusive: bool, keep_logi: bool, calm: Option<bool>) -> anyhow::Result<()> {
-    let modules = keydeck_modules::all();
-    let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
-    let info = keydeck_device::mx_keypad::info();
     // Before anything touches the keypad: a wrong file must not stop the Logi service.
-    let config = Config::load(path, &types, info.screens().count() as u8)?;
+    let (config, modules) = load(path)?;
 
     let (quit_tx, quit) = channel();
     ctrlc::set_handler(move || {

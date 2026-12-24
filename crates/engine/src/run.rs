@@ -23,6 +23,20 @@ enum Mail {
 pub struct Outbox(Sender<Mail>);
 
 impl Outbox {
+    /// An outbox without an engine, for the tests of a module.
+    pub fn for_test() -> (Self, Receiver<FromModule>) {
+        let (tx, rx) = channel();
+        let (messages, message_rx) = channel();
+        std::thread::spawn(move || {
+            for mail in rx {
+                if let Mail::Input(Input::Module(message), _) = mail {
+                    let _ = messages.send(message);
+                }
+            }
+        });
+        (Self(tx), message_rx)
+    }
+
     pub fn send(&self, message: FromModule) {
         let _ = self
             .0

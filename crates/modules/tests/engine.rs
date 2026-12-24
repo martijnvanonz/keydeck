@@ -9,7 +9,7 @@ use keydeck_engine::{Config, Running};
 fn start() -> (Running, FakeHandle) {
     let modules = keydeck_modules::all();
     let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
-    let text = include_str!("../../../config.example.toml");
+    let text = include_str!("test.toml");
     let config = Config::parse(text, &types, 9).unwrap();
     let (surface, handle) = FakeSurface::mx_keypad();
     assert_eq!(surface.info().screens().count(), 9);
@@ -41,7 +41,7 @@ const PURPLE: [u8; 3] = [0x82, 0x50, 0xdc];
 const BLACK: [u8; 3] = [0; 3];
 
 #[test]
-fn the_example_settings_work_from_key_push_to_picture() {
+fn the_test_settings_work_from_key_push_to_picture() {
     let (engine, keypad) = start();
     let save = |name: &str| {
         let path = format!("{}/{name}.png", env!("CARGO_TARGET_TMPDIR"));
@@ -68,4 +68,12 @@ fn the_example_settings_work_from_key_push_to_picture() {
 
     engine.stop().unwrap();
     assert!(near(colour(&keypad, 9), BLACK));
+}
+
+#[test]
+fn the_example_settings_are_correct() {
+    let modules = keydeck_modules::all();
+    let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
+    let text = include_str!("../../../config.example.toml");
+    assert_eq!(Config::parse(text, &types, 9).unwrap().pages.len(), 2);
 }

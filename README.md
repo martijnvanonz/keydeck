@@ -3,12 +3,13 @@
 Our own software for the Logitech MX Creative Keypad. It talks directly to the keypad, without
 Logi Options+. (The name is a working name.)
 
-Steps 1 and 2 are ready: the driver, a keypad without hardware for tests, and the engine with pages,
-settings, gestures, animations and calm mode. There are no real modules yet, only a test module.
+Ready: the driver, a keypad without hardware for tests, the engine (pages, settings, gestures, animations,
+calm mode), and keys for sound, music, brightness, apps and links.
 
 ```sh
 cargo build --release
 ./target/release/keydeck run config.example.toml   # without a file name: ~/.config/keydeck/config.toml
+./target/release/keydeck pictures out              # saves a picture of each page, without a keypad
 ./target/release/keydeck demo 60          # colours; a push makes a key white; page buttons: dark / bright
 ./target/release/keydeck gestures 60      # tap = blue, double = green, triple = orange, long = purple
 ./target/release/keydeck speed 20         # measures the keypad
@@ -18,6 +19,10 @@ cargo build --release
 
 While a command runs, it stops the Logi Plugin Service, and it starts the service again at the end
 (also after Ctrl-C, but not after `kill -9`).
+
+The first push of a media key makes macOS ask for the Accessibility permission. Give it to the program that
+starts keydeck, for example your terminal. The brightness of external monitors needs a program such as
+MonitorControl, which reacts to the brightness keys.
 
 - Design: [ARCHITECTURE.md](ARCHITECTURE.md)
 - The protocol of the keypad: [docs/mx-keypad-protocol.md](docs/mx-keypad-protocol.md)

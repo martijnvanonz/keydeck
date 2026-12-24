@@ -1,0 +1,53 @@
+//! Opens apps, files and web pages, and reads the icon of an app.
+
+use std::process::Command;
+
+use objc2::AllocAnyThread;
+use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
+use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+
+/// Opens a web address, an app or a file, as a double click does. It waits until macOS took it.
+pub fn open(target: &str) -> Result<(), String> {
+    let out = Command::new("/usr/bin/open")
+        .arg(target)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+}
+
+/// The icon of an app or a file, as PNG.
+pub fn icon(path: &str) -> Option<Vec<u8>> {
+    if !std::path::Path::new(path).exists() {
+        return None;
+    }
+    let image = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path));
+    let mut size = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(256.0, 256.0));
+    // `size` lives longer than the call, and there are no hints.
+    let image = unsafe { image.CGImageForProposedRect_context_hints(&mut size, None, None) }?;
+    let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &image);
+    // An empty dictionary has no value of a wrong type.
+    let png = unsafe {
+        bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+    }?;
+    Some(png.to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_icon_of_an_app() {
+        let png = icon("/System/Applications/Calculator.app").unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        assert_eq!(icon("/no/such.app"), None);
+    }
+
+    #[test]
+    fn a_wrong_target_is_an_error() {
+        assert!(open("/no/such.app").is_err());
+    }
+}

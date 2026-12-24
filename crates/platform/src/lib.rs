@@ -2,3 +2,5 @@
 
 pub mod load;
 pub mod logi;
+pub mod media;
+pub mod open;

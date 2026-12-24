@@ -8,6 +8,8 @@ use keydeck_engine::message::{FromModule, Instance, ToModule};
 use keydeck_engine::{Outbox, StartModule};
 use keydeck_render::{Frame, Source, Still};
 
+use crate::draw::{escape, START as START_TILE};
+
 pub const START: StartModule = StartModule {
     name: "test",
     types: &["test.counter", "test.light"],
@@ -86,13 +88,11 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
     }
 }
 
-const START_SVG: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'><rect width='116' height='116' fill='#08080a'/>";
-
 fn draw(c: &Counter) -> String {
     let (colour, last) = (escape(&c.colour), escape(&c.last));
     let light = if c.down { 0.45 } else { 0.0 };
     format!(
-        "{START_SVG}<rect x='7' y='7' width='102' height='102' rx='15' fill='{colour}'/>\
+        "{START_TILE}<rect x='7' y='7' width='102' height='102' rx='15' fill='{colour}'/>\
          <rect x='7' y='7' width='102' height='102' rx='15' fill='#fff' fill-opacity='{light}'/>\
          <g fill='#fff' font-family='Helvetica Neue' font-weight='bold' text-anchor='middle'>\
          <text x='58' y='66' font-size='44'>{}</text><text x='58' y='94' font-size='15'>{last}</text></g></svg>",
@@ -105,7 +105,7 @@ fn light(colour: &str) -> Source {
     let colour = escape(colour);
     let ring = "x='4.5' y='4.5' width='107' height='107' rx='17.5' fill='none' stroke='#fff' stroke-width='5'";
     let tile =
-        format!("{START_SVG}<rect x='11' y='11' width='94' height='94' rx='12' fill='{colour}'/>");
+        format!("{START_TILE}<rect x='11' y='11' width='94' height='94' rx='12' fill='{colour}'/>");
     let frames = (0..STEPS)
         .map(|n| Frame {
             // The ring is 398 long.
@@ -124,10 +124,4 @@ fn light(colour: &str) -> Source {
         frames,
         calm: Some(Still::Svg(calm)),
     }
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('\'', "&apos;")
 }

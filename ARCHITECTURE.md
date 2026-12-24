@@ -15,10 +15,10 @@ tells the engine "calm on" or "calm off" with a message.
 | Crate | State |
 |---|---|
 | `crates/device` | ready (step 1), tested on the keypad |
-| `crates/platform` | Logi pause, system load |
+| `crates/platform` | Logi pause, system load, media keys, open apps and links |
 | `crates/render` | ready (step 2) |
 | `crates/engine` | ready (step 2), tested with the fake keypad |
-| `crates/modules` | only the `test` module; the real modules come in step 3 and later |
+| `crates/modules` | `launcher`, `media` and `test`; more come later |
 | `crates/cli` | `keydeck run`, and the test commands |
 
 ## Rules
