@@ -26,7 +26,8 @@ keydeck fake  <file.png>   draws the demo without a keypad
 
 options: --exclusive   keep other programs away from the keypad
          --keep-logi   do not stop the Logi Plugin Service
-         --calm        run: calm mode is always on";
+         --calm        run: calm mode is always on
+         --no-calm     run: calm mode is always off";
 
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -35,7 +36,7 @@ fn main() -> anyhow::Result<()> {
     let command = args.first().map(String::as_str).unwrap_or("");
     if let Some(bad) = options
         .iter()
-        .find(|o| !["--exclusive", "--keep-logi", "--calm"].contains(&o.as_str()))
+        .find(|o| !["--exclusive", "--keep-logi", "--calm", "--no-calm"].contains(&o.as_str()))
     {
         anyhow::bail!("unknown option {bad}\n\n{USAGE}");
     }
@@ -52,7 +53,13 @@ fn main() -> anyhow::Result<()> {
             None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?)
                 .join(".config/keydeck/config.toml"),
         };
-        return run(&path, has("--exclusive"), has("--keep-logi"), has("--calm"));
+        // None: the load of the Mac decides.
+        let calm = if has("--calm") {
+            Some(true)
+        } else {
+            has("--no-calm").then_some(false)
+        };
+        return run(&path, has("--exclusive"), has("--keep-logi"), calm);
     }
     if !["demo", "gestures", "speed", "idle"].contains(&command) {
         println!("{USAGE}");
@@ -93,7 +100,7 @@ fn main() -> anyhow::Result<()> {
 /// How often the load of the Mac is read, for calm mode.
 const LOAD_EACH: Duration = Duration::from_secs(5);
 
-fn run(path: &Path, exclusive: bool, keep_logi: bool, calm: bool) -> anyhow::Result<()> {
+fn run(path: &Path, exclusive: bool, keep_logi: bool, calm: Option<bool>) -> anyhow::Result<()> {
     let modules = keydeck_modules::all();
     let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
     let info = keydeck_device::mx_keypad::info();
@@ -113,9 +120,9 @@ fn run(path: &Path, exclusive: bool, keep_logi: bool, calm: bool) -> anyhow::Res
     })?;
     let engine = keydeck_engine::start(Box::new(keypad), config, modules)?;
     let mut switch = CalmSwitch::default();
-    engine.set_calm(calm);
+    engine.set_calm(calm.unwrap_or(false));
     loop {
-        let load = keydeck_platform::load::per_core().filter(|_| !calm);
+        let load = keydeck_platform::load::per_core().filter(|_| calm.is_none());
         if let Some(on) = load.and_then(|load| switch.update(load)) {
             log::info!("calm mode {}", if on { "on" } else { "off" });
             engine.set_calm(on);

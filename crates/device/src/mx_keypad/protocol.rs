@@ -8,6 +8,7 @@ use crate::{ButtonId, Screen};
 
 pub const VENDOR_ID: u16 = 0x046d;
 pub const PRODUCT_ID: u16 = 0xc354;
+pub const DISPLAY_ACTIVE: u8 = 0xa0;
 
 const SHORT: u8 = 0x11; // 20 bytes
 const LONG: u8 = 0x13; // 32 bytes
@@ -62,7 +63,7 @@ pub enum Message {
     Keys(Vec<ButtonId>),
     /// The page buttons that are down now.
     PageButtons(Vec<ButtonId>),
-    /// The display went to another state. 0xa0 is the state while a program keeps it alive,
+    /// The display went to another state: `DISPLAY_ACTIVE` while a program keeps it alive,
     /// 0xa1 is the state after the keep-alive ended.
     DisplayState(u8),
     /// The answer to one packet of an update: the packet number (from 1), and how many pictures

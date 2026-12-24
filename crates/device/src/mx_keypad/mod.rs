@@ -379,7 +379,12 @@ impl Worker {
                         self.stats.lock().unwrap().failed += count;
                     }
                 }
-                Message::DisplayState(state) => log::debug!("display state {state:#04x}"),
+                Message::DisplayState(state) => {
+                    log::debug!("display state {state:#04x}");
+                    if state == protocol::DISPLAY_ACTIVE {
+                        self.show_all_again();
+                    }
+                }
                 Message::Refused {
                     feature,
                     function,
@@ -398,6 +403,12 @@ impl Worker {
                 Message::Answer { .. } | Message::Other => {}
             }
         }
+    }
+
+    /// After power on, the keypad shows its own screen first. Pictures that came before the
+    /// display became active are gone, also when the keypad confirmed them.
+    fn show_all_again(&mut self) {
+        self.queue = self.wanted.keys().copied().collect();
     }
 
     /// Takes the keys for one update from the queue: as many as fit.
@@ -496,6 +507,22 @@ fn find_feature(device: &HidDevice, id: u16) -> anyhow::Result<u8> {
 mod tests {
     use super::*;
 
+    fn worker() -> (Worker, Receiver<Event>) {
+        let (events, event_rx) = channel();
+        let worker = Worker {
+            info: info(),
+            commands: channel().1,
+            events,
+            stats: Arc::default(),
+            wanted: BTreeMap::new(),
+            queue: VecDeque::new(),
+            brightness: None,
+            keys: BTreeSet::new(),
+            page_buttons: BTreeSet::new(),
+        };
+        (worker, event_rx)
+    }
+
     #[test]
     fn reports_only_changes_and_releases_all_at_the_end() {
         let (tx, rx) = channel();
@@ -509,20 +536,24 @@ mod tests {
     }
 
     #[test]
+    fn all_pictures_are_sent_again_when_the_display_becomes_active() {
+        let (mut worker, _) = worker();
+        for id in [2, 5] {
+            worker.store(Command::Show(id, Picture::from_jpeg(vec![id])));
+        }
+        assert_eq!(worker.next_update(), [2, 5]);
+        assert_eq!(worker.next_update(), []);
+        worker.store(Command::Show(5, Picture::from_jpeg(vec![9])));
+        worker.show_all_again();
+        assert_eq!(worker.next_update(), [2, 5]);
+        assert_eq!(worker.next_update(), []);
+    }
+
+    #[test]
     fn a_held_key_comes_up_after_the_disconnect_and_not_before() {
-        let (_commands, command_rx) = channel();
-        let (tx, rx) = channel();
-        let mut worker = Worker {
-            info: info(),
-            commands: command_rx,
-            events: tx,
-            stats: Arc::default(),
-            wanted: BTreeMap::new(),
-            queue: VecDeque::new(),
-            brightness: None,
-            keys: BTreeSet::from([4]),
-            page_buttons: BTreeSet::from([9]),
-        };
+        let (mut worker, rx) = worker();
+        worker.keys.insert(4);
+        worker.page_buttons.insert(9);
         worker.disconnected();
         let events: Vec<Event> = rx.try_iter().collect();
         assert_eq!(events, [Event::Disconnected, Event::Up(4), Event::Up(9)]);
