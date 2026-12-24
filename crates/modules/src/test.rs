@@ -101,7 +101,7 @@ fn draw(c: &Counter) -> String {
 }
 
 fn light(colour: &str) -> Source {
-    const STEPS: u32 = 40;
+    const STEPS: u32 = 30;
     let colour = escape(colour);
     let ring = "x='4.5' y='4.5' width='107' height='107' rx='17.5' fill='none' stroke='#fff' stroke-width='5'";
     let tile =
@@ -113,7 +113,8 @@ fn light(colour: &str) -> Source {
                 "{tile}<rect {ring} stroke-opacity='0.16'/><rect {ring} stroke-linecap='round' stroke-dasharray='95 303' stroke-dashoffset='{}'/></svg>",
                 -398.0 * f64::from(n) / f64::from(STEPS)
             )),
-            millis: 50,
+            // Two ticks of the engine, so that each step takes the same time.
+            millis: 68,
         })
         .collect();
     let calm = format!(

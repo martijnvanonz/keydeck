@@ -118,6 +118,19 @@ impl Gestures {
             .collect()
     }
 
+    /// The taps that only waited for one more tap. Use it when no more taps can come.
+    pub fn finish_taps(&mut self) -> Vec<(ButtonId, Gesture)> {
+        let mut done = Vec::new();
+        self.keys.retain(|id, (state, _)| {
+            if let State::Waiting { count, .. } = state {
+                done.push((*id, Gesture::taps(*count)));
+                return false;
+            }
+            true
+        });
+        done
+    }
+
     /// Forgets all keys, for example when the keypad is disconnected or the page changes.
     pub fn clear(&mut self) {
         self.keys.clear();

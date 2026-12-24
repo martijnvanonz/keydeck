@@ -206,6 +206,10 @@ impl Core {
                     1
                 };
                 if self.connected && count > 1 {
+                    // A tap just before the page button is a real tap.
+                    for (button, gesture) in self.gestures.finish_taps() {
+                        self.gesture(button, gesture);
+                    }
                     self.disappear();
                     self.page = (self.page + step) % count;
                     self.appear(now);
@@ -555,6 +559,22 @@ mod tests {
             assert_eq!(t.device(3, Event::Up(0)), []);
             assert_eq!(t.core.next_deadline(), None);
         }
+    }
+
+    #[test]
+    fn a_tap_just_before_the_page_button_is_not_lost() {
+        let mut t = Test::connected();
+        t.device(0, Event::Down(1));
+        t.device(80, Event::Up(1));
+        t.device(90, Event::Down(0));
+        let out = sent(&t.device(150, Event::Down(NEXT)));
+        assert_eq!(out[0], gesture(B, Gesture::Tap, Some("one")));
+        let gestures = |m: &&ToModule| matches!(m, ToModule::Gesture { .. });
+        assert_eq!(
+            out.iter().filter(gestures).count(),
+            1,
+            "the held key is no tap"
+        );
     }
 
     fn animation(calm: Option<Picture>) -> Rendered {

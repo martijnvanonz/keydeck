@@ -155,6 +155,7 @@ fn engine(
             Ok(Mail::Stop) | Err(RecvTimeoutError::Disconnected) => break,
         }
     }
+    log::info!("{:?}", surface.stats());
     apply(core.all_black());
 }
 
