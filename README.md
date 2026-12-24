@@ -18,6 +18,17 @@ cargo build --release
 ./target/release/keydeck fake out.png     # the demo without a keypad
 ```
 
+## Start at login
+
+```sh
+scripts/install.sh          # makes ~/Applications/keydeck.app, starts it now and at each login
+scripts/install.sh remove   # takes it away; your settings stay
+```
+
+An icon in the menu bar opens the settings, loads them again, and quits. macOS asks for the permissions of
+keydeck itself the first time: Accessibility for the media keys, and the control of Spotify. Messages are in
+`~/Library/Logs/keydeck.log`. Only one keydeck can run, so quit it before you use the commands above.
+
 While a command runs, it stops the Logi Plugin Service, and it starts the service again at the end
 (also after Ctrl-C, but not after `kill -9`).
 

@@ -63,6 +63,8 @@ a key has. The highest number of taps acts at once on release. A lower number fi
 - `run.rs` has the threads: device events, drawing, one for each module, and the engine. All mail comes
   in one channel, with the time when it happened. So a busy engine does not change a gesture.
 - Drawing has its own thread. A version number stops an old picture from replacing a newer one.
+- `keydeck app` gives the main thread to the menu bar icon. The work runs in a second thread, and that one ends the
+  program, so that the keypad is always given back. A fault gives exit code 1, and then macOS starts it again.
 - When a page goes away, or the keypad: each held key gets `Up` (no gesture), then `Disappeared`.
 - The engine keeps the last picture of a hidden key, and shows it at once when its page comes back.
 - All animations count from one start time and change on ticks of 34 ms. An animation with `restart` counts from

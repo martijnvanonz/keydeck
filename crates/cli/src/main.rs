@@ -1,8 +1,9 @@
 //! `keydeck`: the program for the keypad, and commands to test the keypad.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -13,10 +14,13 @@ use keydeck_device::{Event, Picture, Surface};
 use keydeck_engine::gesture::{Gesture, Gestures, Wanted};
 use keydeck_engine::{Config, StartModule};
 use keydeck_platform::load::CalmSwitch;
+use keydeck_platform::lock::Lock;
 use keydeck_platform::logi::LogiPause;
+use keydeck_platform::menu::{self, Choice, Status};
 
 const USAGE: &str = "\
 keydeck run   [settings]   the real program; settings: ~/.config/keydeck/config.toml
+keydeck app   [settings]   the same with an icon in the menu bar; scripts/install.sh starts this at login
 keydeck pictures <folder> [settings]
                            saves a picture of each page, without a keypad
 keydeck glow <colour>      a short glow around the iTerm window; the Claude keys use it
@@ -54,7 +58,7 @@ fn main() -> anyhow::Result<()> {
         let colour = args.get(1).context(USAGE)?;
         return keydeck_platform::glow::show(colour).map_err(anyhow::Error::msg);
     }
-    if command == "run" {
+    if command == "run" || command == "app" {
         let path = settings_path(args.get(1))?;
         // None: the load of the Mac decides.
         let calm = if has("--calm") {
@@ -62,7 +66,18 @@ fn main() -> anyhow::Result<()> {
         } else {
             has("--no-calm").then_some(false)
         };
-        return run(&path, has("--exclusive"), has("--keep-logi"), calm);
+        let options = Options {
+            access: access(has("--exclusive")),
+            keep_logi: has("--keep-logi"),
+            calm,
+        };
+        return if command == "app" {
+            app(path, options)
+        } else {
+            let (orders, inbox) = channel();
+            quit_on_signal(orders)?;
+            run(&path, &options, &inbox, None)
+        };
     }
     if command == "pictures" {
         return pictures(args.get(1).context(USAGE)?, &settings_path(args.get(2))?);
@@ -81,17 +96,14 @@ fn main() -> anyhow::Result<()> {
     let flag = quit.clone();
     ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed))?;
 
+    let _lock = lock()?;
     // Dropped last, so that the Logi service starts after our program released the keypad.
     let _pause = if has("--keep-logi") {
         None
     } else {
         Some(LogiPause::start()?)
     };
-    let mut keypad = MxKeypad::start(if has("--exclusive") {
-        Access::Exclusive
-    } else {
-        Access::Shared
-    })?;
+    let mut keypad = MxKeypad::start(access(has("--exclusive")))?;
     let events = keypad.take_events().context("no events")?;
     wait_until_ready(&events)?;
 
@@ -139,40 +151,139 @@ fn pictures(folder: &str, settings: &Path) -> anyhow::Result<()> {
 /// How often the load of the Mac is read, for calm mode.
 const LOAD_EACH: Duration = Duration::from_secs(5);
 
-fn run(path: &Path, exclusive: bool, keep_logi: bool, calm: Option<bool>) -> anyhow::Result<()> {
-    // Before anything touches the keypad: a wrong file must not stop the Logi service.
-    let (config, modules) = load(path)?;
+struct Options {
+    access: Access,
+    keep_logi: bool,
+    /// None: the load of the Mac decides.
+    calm: Option<bool>,
+}
 
-    let (quit_tx, quit) = channel();
-    ctrlc::set_handler(move || {
-        let _ = quit_tx.send(());
-    })?;
-    // Dropped last, so that the Logi service starts after our program released the keypad.
-    let _pause = (!keep_logi).then(LogiPause::start).transpose()?;
-    let keypad = MxKeypad::start(if exclusive {
+fn access(exclusive: bool) -> Access {
+    if exclusive {
         Access::Exclusive
     } else {
         Access::Shared
-    })?;
-    let engine = keydeck_engine::start(Box::new(keypad), config, modules)?;
-    let mut switch = CalmSwitch::default();
-    engine.set_calm(calm.unwrap_or(false));
+    }
+}
+
+fn lock() -> anyhow::Result<Lock> {
+    Lock::take()?.context("another keydeck runs already; quit it first with its menu bar icon")
+}
+
+enum Order {
+    LoadSettings,
+    Quit,
+}
+
+fn quit_on_signal(orders: Sender<Order>) -> anyhow::Result<()> {
+    Ok(ctrlc::set_handler(move || {
+        let _ = orders.send(Order::Quit);
+    })?)
+}
+
+/// The menu bar icon has the main thread, and the work runs in another one.
+fn app(path: PathBuf, options: Options) -> anyhow::Result<()> {
+    let (orders, inbox) = channel();
+    quit_on_signal(orders.clone())?;
+    let status = Status::default();
+    let (settings, shown) = (path.clone(), status.clone());
+    std::thread::spawn(move || {
+        // One more thread, so that a panic also ends the program. macOS then starts it again.
+        let work = std::thread::spawn(move || run(&path, &options, &inbox, Some(&shown)));
+        let code = match work.join() {
+            Ok(Ok(())) => 0,
+            Ok(Err(e)) => {
+                log::error!("{e:#}");
+                1
+            }
+            Err(_) => 1,
+        };
+        std::process::exit(code);
+    });
+    menu::run(status, move |choice| match choice {
+        Choice::OpenSettings => {
+            let opened = Command::new("/usr/bin/open")
+                .arg("-t")
+                .arg(&settings)
+                .status();
+            if !opened.is_ok_and(|s| s.success()) {
+                log::warn!("cannot open {}", settings.display());
+            }
+        }
+        Choice::LoadSettings => drop(orders.send(Order::LoadSettings)),
+        Choice::Quit => drop(orders.send(Order::Quit)),
+    })
+    .map_err(anyhow::Error::msg)
+}
+
+/// Runs until the order to quit. With a status line, a wrong settings file is only a message
+/// there, and does not end the program.
+fn run(
+    path: &Path,
+    options: &Options,
+    orders: &Receiver<Order>,
+    status: Option<&Status>,
+) -> anyhow::Result<()> {
+    let say = |text: String| {
+        if let Some(status) = status {
+            *status.lock().unwrap() = text;
+        }
+    };
+    let wrong = |e: &anyhow::Error| {
+        log::error!("the settings: {e:#}");
+        let text = format!("The settings are wrong: {e:#}").replace('\n', " ");
+        say(text.chars().take(160).collect());
+    };
+    // Before anything touches the keypad: a wrong file must not stop the Logi service.
+    let mut loaded = loop {
+        match load(path) {
+            Ok(loaded) => break loaded,
+            Err(e) if status.is_none() => return Err(e),
+            Err(e) => wrong(&e),
+        }
+        if !matches!(orders.recv(), Ok(Order::LoadSettings)) {
+            return Ok(());
+        }
+    };
+    let _lock = lock()?;
+    // Dropped last, so that the Logi service starts after our program released the keypad.
+    let _pause = (!options.keep_logi).then(LogiPause::start).transpose()?;
     loop {
-        let load = keydeck_platform::load::per_core().filter(|_| calm.is_none());
-        if let Some(on) = load.and_then(|load| switch.update(load)) {
-            log::info!("calm mode {}", if on { "on" } else { "off" });
-            engine.set_calm(on);
+        let (config, modules) = loaded;
+        let keypad = MxKeypad::start(options.access)?;
+        let engine = keydeck_engine::start(Box::new(keypad), config, modules)?;
+        let mut switch = CalmSwitch::default();
+        engine.set_calm(options.calm.unwrap_or(false));
+        say("keydeck runs".into());
+        let next = loop {
+            let load_now = keydeck_platform::load::per_core().filter(|_| options.calm.is_none());
+            if let Some(on) = load_now.and_then(|load| switch.update(load)) {
+                log::info!("calm mode {}", if on { "on" } else { "off" });
+                engine.set_calm(on);
+            }
+            match orders.recv_timeout(LOAD_EACH) {
+                Ok(Order::LoadSettings) => match load(path) {
+                    Ok(loaded) => break Some(loaded),
+                    // The keypad goes on with the old settings.
+                    Err(e) => wrong(&e),
+                },
+                Err(RecvTimeoutError::Timeout) if !engine.stopped() => {}
+                _ => break None,
+            }
+        };
+        engine.stop()?;
+        match next {
+            Some(next) => loaded = next,
+            None => break,
         }
-        if quit.recv_timeout(LOAD_EACH) != Err(RecvTimeoutError::Timeout) || engine.stopped() {
-            break;
-        }
+        log::info!("the settings are loaded again");
     }
     log::info!(
         "processor time: {:.1} s, and {:.1} s for the programs it started",
         cpu_time(),
         cpu_time_of(libc::RUSAGE_CHILDREN)
     );
-    engine.stop()
+    Ok(())
 }
 
 fn wait_until_ready(events: &Receiver<Event>) -> anyhow::Result<()> {

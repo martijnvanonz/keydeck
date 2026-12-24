@@ -1,7 +1,9 @@
 //! Keeps the Logi Plugin Service away from the keypad while our program runs.
 
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -9,30 +11,32 @@ const APP: &str = "/Applications/Utilities/LogiPluginService.app";
 const CHECK: Duration = Duration::from_secs(1);
 
 /// Stops the Logi Plugin Service, and stops it again each time Options+ starts it.
-/// When this value is dropped, the service starts again (if it ran before).
+/// When this value is dropped, the service starts again, if this value ever stopped it.
+/// (After a login, our program can be there before the service.)
 /// A `kill -9` of our program skips that: then open the service by hand, or open Options+.
 pub struct LogiPause {
-    was_running: bool,
+    stopped_it: Arc<AtomicBool>,
     stop: Option<Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl LogiPause {
     pub fn start() -> std::io::Result<Self> {
-        let was_running = !pids().is_empty();
-        terminate();
+        let stopped_it = Arc::new(AtomicBool::new(terminate() > 0));
+        let seen = stopped_it.clone();
         let (stop, stopped) = channel::<()>();
         let thread = std::thread::Builder::new()
             .name("logi-pause".into())
             .spawn(move || {
                 while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(CHECK) {
                     if terminate() > 0 {
+                        seen.store(true, Ordering::Relaxed);
                         log::info!("the Logi Plugin Service came back; stopped it again");
                     }
                 }
             })?;
         Ok(Self {
-            was_running,
+            stopped_it,
             stop: Some(stop),
             thread: Some(thread),
         })
@@ -45,7 +49,7 @@ impl Drop for LogiPause {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-        if self.was_running {
+        if self.stopped_it.load(Ordering::Relaxed) {
             log::info!("starting the Logi Plugin Service again");
             let _ = Command::new("/usr/bin/open")
                 .args(["-g", "-a", APP])
