@@ -26,7 +26,7 @@ MonitorControl, which reacts to the brightness keys.
 
 ## Claude Code sessions
 
-The `claude.session` keys show the Claude Code sessions in iTerm2 (3.7 or later, with its `it2` program): a white
+The `claude.session` keys show the Claude Code sessions in iTerm2 (tested with 3.7.10): a white
 light runs while Claude works, amber means that it needs you, green is done, purple means that subagents
 still run. `~/.config/keydeck/projects.json` gives each project its look. Only `path` is necessary:
 
