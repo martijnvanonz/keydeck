@@ -195,6 +195,7 @@ fn render(jobs: &Receiver<Job>, engine: &Sender<Mail>) {
                 let input = Input::Rendered {
                     instance: job.instance,
                     version: job.version,
+                    asked: job.asked,
                     rendered,
                 };
                 if engine.send(Mail::Input(input, Instant::now())).is_err() {
@@ -227,6 +228,7 @@ mod tests {
         let job = |n, version| Job {
             instance: Instance(n),
             version,
+            asked: Instant::now(),
             source: Source::svg(""),
             width: 1,
             height: 1,

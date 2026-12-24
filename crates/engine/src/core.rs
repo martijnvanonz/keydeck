@@ -23,6 +23,7 @@ pub enum Input {
     Rendered {
         instance: Instance,
         version: u64,
+        asked: Instant,
         rendered: Rendered,
     },
     Calm(bool),
@@ -40,6 +41,8 @@ pub struct Job {
     pub instance: Instance,
     /// Counts up, so that an old picture never replaces a newer one.
     pub version: u64,
+    /// When the module sent the picture.
+    pub asked: Instant,
     pub source: Source,
     pub width: u16,
     pub height: u16,
@@ -188,7 +191,7 @@ impl Core {
         match input {
             Input::Device(event) => self.device(event, now),
             Input::Module(FromModule::SetPicture { instance, picture }) => {
-                self.set_picture(instance, picture);
+                self.set_picture(instance, picture, now);
             }
             Input::Module(FromModule::OpenList { instance, items }) => {
                 self.open_list(instance, items, now);
@@ -201,13 +204,15 @@ impl Core {
             Input::Rendered {
                 instance,
                 version,
+                asked,
                 rendered,
             } => {
                 if let Some(slot) = self.slots.get_mut(&instance) {
                     if version > slot.version {
                         slot.version = version;
                         slot.begin = if rendered.restart {
-                            on_tick(now.saturating_duration_since(self.start))
+                            // Not `now`: the module already counts while the frames are drawn.
+                            on_tick(asked.saturating_duration_since(self.start))
                         } else {
                             Duration::ZERO
                         };
@@ -325,7 +330,7 @@ impl Core {
                     } else {
                         MORE_PICTURE
                     };
-                    self.render(instance, Source::svg(format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'><rect width='116' height='116' fill='#08080a'/><rect x='7' y='7' width='102' height='102' rx='15' fill='#17181e'/>{content}</svg>")));
+                    self.render(instance, Source::svg(format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'><rect width='116' height='116' fill='#08080a'/><rect x='7' y='7' width='102' height='102' rx='15' fill='#17181e'/>{content}</svg>")), now);
                 }
                 continue;
             }
@@ -430,20 +435,21 @@ impl Core {
         }
     }
 
-    fn set_picture(&mut self, instance: Instance, source: Source) {
+    fn set_picture(&mut self, instance: Instance, source: Source, now: Instant) {
         // The module can send a picture just before it hears that the key is gone.
         if !self.visible.values().any(|i| *i == instance) {
             return;
         }
-        self.render(instance, source);
+        self.render(instance, source, now);
     }
 
-    fn render(&mut self, instance: Instance, source: Source) {
+    fn render(&mut self, instance: Instance, source: Source, now: Instant) {
         self.versions += 1;
         let screen = self.slots[&instance].screen;
         self.out.push(Output::Render(Job {
             instance,
             version: self.versions,
+            asked: now,
             source,
             width: screen.width,
             height: screen.height,
@@ -600,6 +606,7 @@ mod tests {
             let input = Input::Rendered {
                 instance: i,
                 version,
+                asked: self.start + ms(at),
                 rendered: r,
             };
             self.input(at, input)
@@ -862,6 +869,22 @@ mod tests {
         // It begins on tick 4 and the frame is 100 ms, so the next one is on tick 7.
         assert_eq!(t.core.next_deadline(), Some(t.start + TICK * 7));
         assert_eq!(shown(&t.core.tick(t.start + TICK * 7)), [(0, picture(2))]);
+    }
+
+    #[test]
+    fn a_slow_drawing_does_not_delay_an_animation() {
+        let mut t = Test::connected();
+        let input = Input::Rendered {
+            instance: A,
+            version: 1,
+            asked: t.start + ms(30),
+            rendered: Rendered {
+                restart: true,
+                ..animation(None)
+            },
+        };
+        // It began on tick 1, so the first frame of 100 ms is over when the drawing is ready.
+        assert_eq!(shown(&t.input(150, input)), [(0, picture(2))]);
     }
 
     #[test]

@@ -66,7 +66,7 @@ a key has. The highest number of taps acts at once on release. A lower number fi
 - When a page goes away, or the keypad: each held key gets `Up` (no gesture), then `Disappeared`.
 - The engine keeps the last picture of a hidden key, and shows it at once when its page comes back.
 - All animations count from one start time and change on ticks of 34 ms. An animation with `restart` counts from
-  the moment that it is ready, so a module can go on from what it drew before. With no animation on the
+  the moment that its module sent it, so the module always knows which frame is on the key. With no animation on the
   screen there are no ticks.
 - "Back", "more" and the page buttons act when they go down. Their release on the new page does nothing.
   A page button also closes a list.
