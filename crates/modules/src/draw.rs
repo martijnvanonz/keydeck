@@ -60,6 +60,20 @@ pub fn label(text: &str) -> String {
     )
 }
 
+/// A code to type, as `ABCD-1234`: each part on its own line.
+pub fn code(code: &str) -> String {
+    let parts: Vec<&str> = code.split('-').collect();
+    let first = 66 - 17 * (parts.len() as i32 - 1);
+    let line = |(i, part): (usize, &&str)| {
+        format!(
+            "<text x='58' y='{}' text-anchor='middle' font-family='Menlo' font-weight='bold' font-size='29' letter-spacing='2' fill='#ffffff'>{}</text>",
+            first + 36 * i as i32,
+            escape(part)
+        )
+    };
+    parts.iter().enumerate().map(line).collect()
+}
+
 /// An icon with one colour (`currentColor`), around the middle (58, `y`). Its lines are always as
 /// thick as `line` units of the key, also in a small icon.
 pub fn icon(svg: &str, paint: Paint, y: f64, size: f64, line: f64) -> String {

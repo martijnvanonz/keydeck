@@ -47,6 +47,13 @@ A like only goes through the web interface of Spotify, which needs a registratio
 3. Push the key and log in, in the browser. The login stays in `~/.config/keydeck/spotify-login`, which only you
    can read. It can only read and change your library.
 
+## Your GitHub projects
+
+`github.pulls` shows the projects where you work now, and a push opens the pull requests. If the program `gh` has a login,
+keydeck uses that. If not, push the first key: it shows a code, and your browser opens a page of GitHub where you type it.
+Then you choose the accounts and projects that keydeck can read. It can never change anything there. An organisation can
+ask its owner to agree first. The login stays on your Mac, in `~/.config/keydeck/github-login`.
+
 ## Claude Code sessions
 
 The `claude.session` keys show the Claude Code sessions in iTerm2 (tested with 3.7.10): a white
