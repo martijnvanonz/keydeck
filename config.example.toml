@@ -18,6 +18,9 @@
 #   spotify.disc
 #               the album picture of Spotify, which turns while music plays; a tap is play or pause
 #               actions for a gesture: play_pause, next, previous
+#   spotify.like
+#               a heart, full when you like the song; a tap changes it
+#               settings: client_id, see README.md
 #   claude.session
 #               a Claude Code session in iTerm2: the first of these keys shows the first session, and so on
 #   claude.new  a list of projects; a tap on one starts Claude Code in a new iTerm2 window

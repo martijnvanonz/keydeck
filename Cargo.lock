@@ -565,6 +565,7 @@ dependencies = [
 name = "keydeck-platform"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "libc",
  "log",
  "objc2",

@@ -17,10 +17,11 @@ use keydeck_render::{Frame, Source, Still};
 use serde_json::Value;
 
 use crate::draw::{self, START as TILE};
+use crate::like::{self, Likes};
 
 pub const START: StartModule = StartModule {
     name: "spotify",
-    types: &["spotify.disc"],
+    types: &["spotify.disc", "spotify.like"],
     run,
 };
 
@@ -52,6 +53,7 @@ enum Mail {
     Engine(ToModule),
     Track(Option<Track>),
     Art(String, Option<Vec<u8>>),
+    Like(like::Answer),
     End,
 }
 
@@ -260,8 +262,9 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
 struct Player {
     mail: Sender<Mail>,
     outbox: Outbox,
-    /// The keys on the screen. All show the same record.
+    /// The keys on the screen with the record. All show the same one.
     keys: BTreeSet<Instance>,
+    likes: Likes,
     /// Only runs while a key is on the screen.
     watch: Option<Watch>,
     disc: Disc,
@@ -279,8 +282,11 @@ struct Player {
 
 impl Player {
     fn new(mail: Sender<Mail>, outbox: Outbox) -> Self {
+        let answers = mail.clone();
+        let answer = move |a| answers.send(Mail::Like(a)).is_ok();
         Self {
             mail,
+            likes: Likes::new(outbox.clone(), answer),
             outbox,
             keys: BTreeSet::new(),
             watch: None,
@@ -307,7 +313,11 @@ impl Player {
             let now = Instant::now();
             match mail {
                 Ok(Mail::Engine(message)) => self.message(message, now),
-                Ok(Mail::Track(track)) => self.track(track, now),
+                Ok(Mail::Track(track)) => {
+                    self.likes.track(track.as_ref(), now);
+                    self.track(track, now);
+                }
+                Ok(Mail::Like(answer)) => self.likes.answer(answer, now),
                 Ok(Mail::Art(url, bytes)) => self.art(url, bytes, now),
                 Err(RecvTimeoutError::Timeout) => {
                     self.disc.step(now);
@@ -342,12 +352,22 @@ impl Player {
 
     fn message(&mut self, message: ToModule, now: Instant) {
         match message {
-            ToModule::Appeared { instance, .. } => {
-                self.keys.insert(instance);
+            ToModule::Appeared {
+                instance,
+                key_type,
+                settings,
+                ..
+            } => {
                 if self.watch.is_none() {
                     let mail = self.mail.clone();
                     self.watch = Some(Watch::start(move |t| mail.send(Mail::Track(t)).is_ok()));
                 }
+                if key_type == "like" {
+                    let id = settings.get("client_id").and_then(Value::as_str);
+                    self.likes.appeared(instance, id.unwrap_or_default());
+                    return;
+                }
+                self.keys.insert(instance);
                 // Nobody saw what happened before, so it does not move to its new state.
                 self.disc.take(now);
                 self.disc.settle();
@@ -355,11 +375,19 @@ impl Player {
             }
             ToModule::Disappeared { instance } => {
                 self.keys.remove(&instance);
+                self.likes.disappeared(instance);
                 if self.keys.is_empty() {
-                    self.watch = None;
                     self.fresh = true;
+                    if self.likes.is_empty() {
+                        self.watch = None;
+                    }
                 }
             }
+            ToModule::Gesture {
+                instance,
+                gesture: Gesture::Tap,
+                action: None,
+            } if self.likes.has(instance) => self.likes.tap(),
             ToModule::Gesture {
                 gesture, action, ..
             } => {
@@ -375,7 +403,8 @@ impl Player {
                     std::thread::spawn(move || spotify::act(action));
                 }
             }
-            ToModule::Down { .. } | ToModule::Up { .. } => {}
+            ToModule::Down { instance } => self.likes.pushed(instance, true),
+            ToModule::Up { instance } => self.likes.pushed(instance, false),
         }
     }
 

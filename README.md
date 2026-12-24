@@ -37,6 +37,16 @@ The first push of a media key makes macOS ask for the Accessibility permission. 
 starts keydeck, for example your terminal. The brightness of external monitors needs a program such as
 MonitorControl, which reacts to the brightness keys.
 
+## The Spotify like key
+
+A like only goes through the web interface of Spotify, which needs a registration of your own (one time):
+
+1. Make an app on <https://developer.spotify.com/dashboard>, with the redirect URI `http://127.0.0.1:8000/callback`
+   and the "Web API".
+2. Put its Client ID in the settings: `type = "spotify.like"` and `settings = { client_id = "..." }`.
+3. Push the key and log in, in the browser. The login stays in `~/.config/keydeck/spotify-login`, which only you
+   can read. It can only read and change your library.
+
 ## Claude Code sessions
 
 The `claude.session` keys show the Claude Code sessions in iTerm2 (tested with 3.7.10): a white

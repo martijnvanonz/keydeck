@@ -3,6 +3,7 @@
 mod claude;
 mod draw;
 mod launcher;
+mod like;
 mod media;
 mod spotify;
 mod test;
