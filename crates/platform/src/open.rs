@@ -43,7 +43,7 @@ pub fn icon(path: &str) -> Option<Vec<u8>> {
 }
 
 /// Without the change to sRGB, the colours are those of the screen, and too pale on the keypad.
-pub(crate) fn png(image: &CGImage) -> Option<Vec<u8>> {
+fn png(image: &CGImage) -> Option<Vec<u8>> {
     let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), image)
         .bitmapImageRepByConvertingToColorSpace_renderingIntent(
             &NSColorSpace::sRGBColorSpace(),

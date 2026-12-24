@@ -14,8 +14,8 @@
 #   media.brightness_down, media.brightness_up
 #               the name after the dot is also an action for a gesture
 #   launcher.open
-#               settings: open (an app, a file or a web page), label, icon (SVG, PNG or JPEG file),
-#               or symbol (the name of an icon in Apple's app "SF Symbols") with its colour; zoom makes an app icon larger
+#               settings: open (an app, a file or a web page), label, icon (SVG, PNG or JPEG file;
+#               an SVG with currentColor gets the look of the other keys), zoom (makes an app icon larger)
 #   spotify.disc
 #               the album picture of Spotify, which turns while music plays; a tap is play or pause
 #               actions for a gesture: play_pause, next, previous
@@ -78,7 +78,7 @@ name = "links"
 [[pages.keys]]
 key = 1
 type = "launcher.open"
-settings = { open = "https://github.com", label = "GitHub", symbol = "chevron.left.forwardslash.chevron.right" }
+settings = { open = "https://github.com", label = "GitHub" }
 
 [[pages.keys]]
 key = 2

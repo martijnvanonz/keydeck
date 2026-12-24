@@ -14,7 +14,7 @@ use keydeck_platform::spotify::Track;
 use keydeck_platform::spotify_web::{Error, Library};
 use keydeck_render::Source;
 
-use crate::draw;
+use crate::draw::{self, Paint};
 
 /// The user can also like a song in Spotify itself.
 const CHECK: Duration = Duration::from_secs(20);
@@ -223,13 +223,16 @@ impl Likes {
 }
 
 fn picture(heart: Heart, down: bool) -> Source {
-    const GREY: &str = "#6d707c";
-    let large = |name: &str, colour: &str| draw::symbol(name, colour, 59.0, 62.0);
-    let small = |text: &str| draw::symbol("heart", GREY, 48.0, 44.0) + &draw::label(text);
+    const HEART: &str = include_str!("../icons/heart.svg");
+    let large = |svg: &str, paint| draw::icon(svg, paint, 58.0, 56.0, 2.7);
+    let small = |text: &str| draw::icon(HEART, Paint::Soft, 47.0, 42.0, 2.4) + &draw::label(text);
     let content = match heart {
-        Heart::Liked(true) => large("heart.fill", "#1ed760"),
-        Heart::Liked(false) => large("heart", "#ffffff"),
-        Heart::NoSong | Heart::Unknown => large("heart", "#3c3e48"),
+        Heart::Liked(true) => {
+            let full = HEART.replacen("fill=\"none\"", "fill=\"#2ee672\" fill-opacity=\"0.2\"", 1);
+            large(&full, Paint::Green)
+        }
+        Heart::Liked(false) => large(HEART, Paint::Silver),
+        Heart::NoSong | Heart::Unknown => large(HEART, Paint::Dim),
         Heart::Login => small("log in"),
         Heart::LoginBusy => small("see browser"),
         Heart::Fault => small("no answer"),

@@ -14,10 +14,8 @@ use keydeck_platform::media::{self, MediaKey};
 use keydeck_render::Source;
 use serde_json::Value;
 
-use crate::{draw, spotify};
-
-/// The sound is off.
-const RED: &str = "#ff5347";
+use crate::draw::{self, Paint};
+use crate::spotify;
 
 pub const START: StartModule = StartModule {
     name: "media",
@@ -196,23 +194,24 @@ fn wanted(own: MediaKey, gesture: Gesture, action: Option<&Value>) -> Option<Med
 }
 
 fn draw_key(key: &Key, silent: bool) -> Source {
-    const WHITE: &str = "#ffffff";
-    let (name, colour) = match key.media {
-        MediaKey::Mute if silent => ("speaker.slash.fill", RED),
-        MediaKey::Mute => ("speaker.wave.2.fill", WHITE),
-        MediaKey::VolumeUp => ("speaker.plus.fill", WHITE),
-        MediaKey::VolumeDown => ("speaker.minus.fill", WHITE),
-        MediaKey::BrightnessUp => ("sun.max.fill", "#ffc24d"),
-        MediaKey::BrightnessDown => ("sun.min.fill", "#c98f2e"),
-        MediaKey::PlayPause => ("playpause.fill", WHITE),
-        MediaKey::Next => ("forward.end.fill", WHITE),
-        MediaKey::Previous => ("backward.end.fill", WHITE),
+    let (svg, paint) = match key.media {
+        MediaKey::Mute if silent => (include_str!("../icons/sound-off.svg"), Paint::Red),
+        MediaKey::Mute => (include_str!("../icons/sound.svg"), Paint::Silver),
+        MediaKey::VolumeUp => (include_str!("../icons/volume-up.svg"), Paint::Silver),
+        MediaKey::VolumeDown => (include_str!("../icons/volume-down.svg"), Paint::Silver),
+        MediaKey::BrightnessUp => (include_str!("../icons/sun.svg"), Paint::Silver),
+        MediaKey::BrightnessDown => (include_str!("../icons/sun.svg"), Paint::Soft),
+        MediaKey::PlayPause => (include_str!("../icons/play.svg"), Paint::Silver),
+        MediaKey::Next => (include_str!("../icons/next.svg"), Paint::Silver),
+        MediaKey::Previous => (include_str!("../icons/previous.svg"), Paint::Silver),
     };
-    let size = match key.media {
-        MediaKey::BrightnessUp | MediaKey::BrightnessDown => 62.0,
-        _ => 56.0,
+    // A small sun gives less light.
+    let size = if key.media == MediaKey::BrightnessDown {
+        40.0
+    } else {
+        56.0
     };
-    draw::key(&draw::symbol(name, colour, 58.0, size), key.down)
+    draw::key(&draw::icon(svg, paint, 58.0, size, 2.7), key.down)
 }
 
 #[cfg(test)]

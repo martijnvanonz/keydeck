@@ -1,9 +1,9 @@
 //! `launcher.open`: opens an app, a file or a web page.
 //!
-//! Settings: `open` (what a tap opens), and if you want `label`, and `icon` (an SVG, PNG or JPEG file)
-//! or `symbol` (the name of an icon of macOS) with its `colour`. An app without these gets its own icon,
-//! and `zoom` makes that larger, for example 1.2 to hide its edge. An action of a gesture is also
-//! something to open.
+//! Settings: `open` (what a tap opens), and if you want `label` and `icon` (an SVG, PNG or JPEG
+//! file). An SVG with `currentColor` gets the look of the other keys. An app without an icon gets
+//! its own, and `zoom` makes that larger, for example 1.2 to hide its edge. An action of a gesture
+//! is also something to open.
 
 use std::collections::BTreeMap;
 use std::sync::mpsc::Receiver;
@@ -15,7 +15,7 @@ use keydeck_platform::open;
 use keydeck_render::Source;
 use serde_json::{Map, Value};
 
-use crate::draw;
+use crate::draw::{self, Paint};
 
 pub const START: StartModule = StartModule {
     name: "launcher",
@@ -94,15 +94,21 @@ fn read(settings: &Map<String, Value>) -> Key {
     let label = text("label");
     let mut content = String::new();
     if let Some(file) = file {
-        let (y, size) = if label.is_some() { (46, 62) } else { (58, 80) };
-        content += &draw::picture(&file, y, size);
-    } else if let Some(name) = text("symbol") {
-        let (y, size) = if label.is_some() {
-            (46.0, 50.0)
-        } else {
-            (58.0, 62.0)
+        content += &match std::str::from_utf8(&file) {
+            // It has no colour of its own, so it gets the look of the other keys.
+            Ok(svg) if svg.contains("currentColor") => {
+                let (y, size) = if label.is_some() {
+                    (47.0, 44.0)
+                } else {
+                    (58.0, 54.0)
+                };
+                draw::icon(svg, Paint::Silver, y, size, 2.4)
+            }
+            _ => {
+                let (y, size) = if label.is_some() { (47, 50) } else { (58, 80) };
+                draw::picture(&file, y, size)
+            }
         };
-        content += &draw::symbol(name, text("colour").unwrap_or("#ffffff"), y, size);
     } else if let Some(icon) = app.and_then(open::icon) {
         let (y, size) = if label.is_some() { (44, 78) } else { (58, APP) };
         let zoom = settings.get("zoom").and_then(Value::as_f64).unwrap_or(1.0);

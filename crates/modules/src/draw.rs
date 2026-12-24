@@ -1,11 +1,7 @@
-//! The look that all keys share: large icons on black.
-
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+//! The look that all keys share: fine lines on dark metal.
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use image::imageops::FilterType;
-use keydeck_platform::symbol::{self, Symbol};
 use keydeck_render::Source;
 
 pub const START: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'><rect width='116' height='116' fill='#000'/>";
@@ -20,48 +16,92 @@ pub fn tile(colour: &str, content: &str, lit: bool) -> Source {
     ))
 }
 
-/// Content on black, without a tile: the key itself is the frame. It gets smaller while the key
-/// is down.
+/// The colours of a line: light falls on it from the top left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paint {
+    Silver,
+    /// For something less bright.
+    Soft,
+    /// For something that is not there.
+    Dim,
+    Green,
+    Red,
+}
+
+impl Paint {
+    fn colours(self) -> (&'static str, &'static str) {
+        match self {
+            Paint::Silver => ("#ffffff", "#8d93a3"),
+            Paint::Soft => ("#d9dce4", "#7b8090"),
+            Paint::Dim => ("#5a5e6b", "#3b3e48"),
+            Paint::Green => ("#5cf59a", "#17a34f"),
+            Paint::Red => ("#ff8a80", "#d8372c"),
+        }
+    }
+}
+
+/// Content on a face of dark metal, with a fine light on its edge. `down` is for a key that is
+/// down.
 pub fn key(content: &str, down: bool) -> Source {
-    let small = if down {
-        "transform='translate(7 7) scale(0.88)' opacity='0.7'"
+    let (top, bottom, small) = if down {
+        (
+            "#121317",
+            "#1a1c21",
+            "transform='translate(4.6 4.6) scale(0.92)'",
+        )
     } else {
-        ""
+        ("#1d1f25", "#0c0d10", "")
     };
-    Source::svg(format!("{START}<g {small}>{content}</g></svg>"))
+    Source::svg(format!(
+        "{START}<defs><linearGradient id='face' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bottom}'/></linearGradient>\
+         <linearGradient id='edge' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fff' stop-opacity='0.16'/><stop offset='0.5' stop-color='#fff' stop-opacity='0.03'/></linearGradient></defs>\
+         <rect width='116' height='116' fill='url(#face)'/><rect x='1' y='1' width='114' height='114' rx='12' fill='none' stroke='url(#edge)' stroke-width='1.5'/>\
+         <g {small}>{content}</g></svg>"
+    ))
 }
 
 /// Text at the bottom of the key. A long text gets smaller letters.
 pub fn label(text: &str) -> String {
-    let size = (186.0 / text.chars().count().max(1) as f64).clamp(9.0, 14.0);
+    let size = (165.0 / text.chars().count().max(1) as f64).clamp(8.5, 11.5);
     format!(
-        "<text x='58' y='102' text-anchor='middle' font-family='Helvetica Neue' font-weight='500' font-size='{size:.1}' fill='#d3d5de'>{}</text>",
+        "<text x='58' y='97' text-anchor='middle' font-family='Helvetica Neue' font-weight='500' font-size='{size:.1}' letter-spacing='0.4' fill='#a4aab8'>{}</text>",
         escape(text)
     )
 }
 
-/// An icon of macOS around the middle (58, `y`). `size` is as the size of letters.
-pub fn symbol(name: &str, colour: &str, y: f64, size: f64) -> String {
-    static KNOWN: Mutex<BTreeMap<(String, String), Option<Symbol>>> = Mutex::new(BTreeMap::new());
-    let mut known = KNOWN.lock().unwrap();
-    let symbol = known
-        .entry((name.into(), colour.into()))
-        .or_insert_with(|| {
-            let symbol = symbol::symbol(name, colour);
-            if symbol.is_none() {
-                log::warn!("macOS has no symbol \"{name}\"");
-            }
-            symbol
-        });
-    let Some(symbol) = symbol else {
+/// An icon with one colour (`currentColor`), around the middle (58, `y`). Its lines are always as
+/// thick as `line` units of the key, also in a small icon.
+pub fn icon(svg: &str, paint: Paint, y: f64, size: f64, line: f64) -> String {
+    let inside = svg
+        .split_once("<svg")
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .and_then(|(head, rest)| Some((head, rest.rsplit_once("</svg>")?.0)));
+    let Some((head, inside)) = inside else {
         return String::new();
     };
-    let (width, height) = (symbol.width * size, symbol.height * size);
+    let view = head
+        .split_once("viewBox=\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map_or("0 0 24 24", |(view, _)| view);
+    let width = view
+        .split_whitespace()
+        .nth(2)
+        .and_then(|w| w.parse().ok())
+        .unwrap_or(24.0);
+    let (top, bottom) = paint.colours();
+    let id = format!("{paint:?}");
+    let inside = inside
+        .replace("currentColor", &format!("url(#{id})"))
+        .replace(
+            "stroke-width=\"1.5\"",
+            &format!("stroke-width=\"{:.3}\"", line * width / size),
+        );
     format!(
-        "<image x='{:.2}' y='{:.2}' width='{width:.2}' height='{height:.2}' href='data:image/png;base64,{}'/>",
-        58.0 - width / 2.0,
-        y - height / 2.0,
-        STANDARD.encode(&symbol.png)
+        "<defs><linearGradient id='{id}' gradientUnits='userSpaceOnUse' x1='{:.2}' y1='{:.2}' x2='{:.2}' y2='{:.2}'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bottom}'/></linearGradient></defs>\
+         <svg x='{:.2}' y='{:.2}' width='{size}' height='{size}' viewBox='{view}'>{inside}</svg>",
+        width * 0.17, width * 0.08, width * 0.75, width * 0.92,
+        58.0 - size / 2.0,
+        y - size / 2.0
     )
 }
 
