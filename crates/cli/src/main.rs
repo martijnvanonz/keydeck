@@ -1,0 +1,270 @@
+//! `keydeck`: for now only commands to test the keypad.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::Context;
+use keydeck_device::fake::FakeSurface;
+use keydeck_device::mx_keypad::{Access, MxKeypad};
+use keydeck_device::{Event, Picture, Surface};
+use keydeck_platform::logi::LogiPause;
+
+const USAGE: &str = "\
+keydeck demo  [seconds]    colours on all keys; a push makes a key white
+keydeck speed [seconds]    measures how many pictures the keypad shows
+keydeck idle  [seconds]    shows still pictures and measures the processor time
+keydeck fake  <file.png>   draws the demo without a keypad
+
+options: --exclusive   keep other programs away from the keypad
+         --keep-logi   do not stop the Logi Plugin Service";
+
+fn main() -> anyhow::Result<()> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    let (options, args): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|a| a.starts_with("--"));
+    let command = args.first().map(String::as_str).unwrap_or("");
+    if let Some(bad) = options
+        .iter()
+        .find(|o| !["--exclusive", "--keep-logi"].contains(&o.as_str()))
+    {
+        anyhow::bail!("unknown option {bad}\n\n{USAGE}");
+    }
+    if command == "fake" {
+        let path = args.get(1).context(USAGE)?;
+        let (surface, handle) = FakeSurface::mx_keypad();
+        rainbow(&surface)?;
+        return handle.save_png(path);
+    }
+    if !["demo", "speed", "idle"].contains(&command) {
+        println!("{USAGE}");
+        return Ok(());
+    }
+
+    let seconds = args
+        .get(1)
+        .map_or(Ok(60), |s| s.parse())
+        .context("seconds must be a number")?;
+    let time = Duration::from_secs(seconds);
+    let quit = Arc::new(AtomicBool::new(false));
+    let flag = quit.clone();
+    ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed))?;
+
+    let has = |name: &str| options.iter().any(|o| o == name);
+    // Dropped last, so that the Logi service starts after our program released the keypad.
+    let _pause = if has("--keep-logi") {
+        None
+    } else {
+        Some(LogiPause::start()?)
+    };
+    let mut keypad = MxKeypad::start(if has("--exclusive") {
+        Access::Exclusive
+    } else {
+        Access::Shared
+    })?;
+    let events = keypad.take_events().context("no events")?;
+    wait_until_ready(&events)?;
+
+    match command {
+        "demo" => demo(&keypad, &events, time, &quit),
+        "speed" => speed(&keypad, &events, time, &quit),
+        _ => idle(&keypad, &events, time, &quit),
+    }
+}
+
+fn wait_until_ready(events: &Receiver<Event>) -> anyhow::Result<()> {
+    let until = Instant::now() + Duration::from_secs(10);
+    while let Ok(event) = events.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        if event == Event::Connected {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("the keypad did not answer in 10 seconds")
+}
+
+/// Hands over each event until the time is over or the user stops the program.
+fn watch(events: &Receiver<Event>, time: Duration, quit: &AtomicBool, mut each: impl FnMut(Event)) {
+    let until = Instant::now() + time;
+    while Instant::now() < until && !quit.load(Ordering::Relaxed) {
+        match events.recv_timeout(Duration::from_millis(200)) {
+            Ok(event) => {
+                log::info!("{event:?}");
+                each(event);
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+fn demo(
+    s: &dyn Surface,
+    events: &Receiver<Event>,
+    time: Duration,
+    quit: &AtomicBool,
+) -> anyhow::Result<()> {
+    rainbow(s)?;
+    let white = plain(s, [255; 3])?;
+    watch(events, time, quit, |event| {
+        let result = match event {
+            Event::Down(id) if s.info().screen(id).is_some() => s.show(id, white.clone()),
+            Event::Up(id) if s.info().screen(id).is_some() => rainbow_key(s, id),
+            // The page buttons change the brightness, so that you see that they work.
+            Event::Down(9) => {
+                s.set_brightness(20);
+                Ok(())
+            }
+            Event::Down(10) => {
+                s.set_brightness(100);
+                Ok(())
+            }
+            _ => Ok(()),
+        };
+        if let Err(e) = result {
+            log::warn!("{e:#}");
+        }
+    });
+    println!("{:?}", s.stats());
+    clear(s)
+}
+
+fn idle(
+    s: &dyn Surface,
+    events: &Receiver<Event>,
+    time: Duration,
+    quit: &AtomicBool,
+) -> anyhow::Result<()> {
+    rainbow(s)?;
+    std::thread::sleep(Duration::from_secs(1));
+    let (start, cpu) = (Instant::now(), cpu_time());
+    watch(events, time, quit, |_| {});
+    println!("processor: {:.2}% of one core", percent(cpu, start));
+    println!("{:?}", s.stats());
+    clear(s)
+}
+
+/// Moves a light over all keys as fast as the keypad confirms, with small and with large pictures.
+fn speed(
+    s: &dyn Surface,
+    events: &Receiver<Event>,
+    time: Duration,
+    quit: &AtomicBool,
+) -> anyhow::Result<()> {
+    for (name, noise, keys, fps) in [
+        ("1 key, small, no limit", 0u8, 1u8, 0u32),
+        ("9 keys, small, no limit", 0, 9, 0),
+        ("9 keys, large, no limit", 60, 9, 0),
+        ("9 keys, small, 10 per second", 0, 9, 10),
+    ] {
+        // All frames are made before the measurement: this measures only the sending.
+        let frames: Vec<Picture> = (0..20)
+            .map(|i| moving(s, i, noise))
+            .collect::<Result<_, _>>()?;
+        let bytes = frames.iter().map(|f| f.jpeg().len()).sum::<usize>() / frames.len();
+        let (before, start, cpu) = (s.stats(), Instant::now(), cpu_time());
+        let mut round = 0u64;
+        while start.elapsed() < time / 4 && !quit.load(Ordering::Relaxed) {
+            for key in 0..keys {
+                s.show(
+                    key,
+                    frames[(round as usize + usize::from(key) * 2) % 20].clone(),
+                )?;
+            }
+            round += 1;
+            if fps > 0 {
+                let next = start + Duration::from_secs_f64(round as f64 / f64::from(fps));
+                std::thread::sleep(next.saturating_duration_since(Instant::now()));
+            } else {
+                // Wait until the keypad confirmed this round.
+                let target = before.shown + before.failed + round * u64::from(keys);
+                let limit = Instant::now() + Duration::from_secs(3);
+                while {
+                    let n = s.stats();
+                    n.shown + n.failed < target
+                } && Instant::now() < limit
+                {
+                    std::thread::sleep(Duration::from_micros(500));
+                }
+            }
+        }
+        let (after, seconds) = (s.stats(), start.elapsed().as_secs_f64());
+        let shown = after.shown - before.shown;
+        let updates = after.updates - before.updates;
+        println!(
+            "{name}: {bytes} bytes, {:.1} frames/s per key, {:.1} updates/s, {:.1} ms to confirm, {} repeated, {} skipped, {} failed, processor {:.1}% of one core",
+            shown as f64 / seconds / f64::from(keys),
+            updates as f64 / seconds,
+            (after.confirm_micros - before.confirm_micros) as f64 / 1000.0 / updates.max(1) as f64,
+            after.repeated - before.repeated,
+            after.skipped - before.skipped,
+            after.failed - before.failed,
+            percent(cpu, start),
+        );
+    }
+    while let Ok(event) = events.try_recv() {
+        log::info!("{event:?}");
+    }
+    clear(s)
+}
+
+const COLOURS: [[u8; 3]; 9] = [
+    [230, 50, 50],
+    [240, 140, 30],
+    [240, 210, 40],
+    [60, 190, 90],
+    [40, 180, 210],
+    [60, 110, 230],
+    [130, 80, 220],
+    [220, 80, 180],
+    [150, 155, 165],
+];
+
+fn rainbow(s: &dyn Surface) -> anyhow::Result<()> {
+    s.info()
+        .screens()
+        .try_for_each(|(id, _)| rainbow_key(s, id))
+}
+
+fn rainbow_key(s: &dyn Surface, id: u8) -> anyhow::Result<()> {
+    s.show(id, plain(s, COLOURS[usize::from(id) % 9])?)
+}
+
+fn clear(s: &dyn Surface) -> anyhow::Result<()> {
+    let black = plain(s, [0; 3])?;
+    s.info()
+        .screens()
+        .try_for_each(|(id, _)| s.show(id, black.clone()))
+}
+
+fn plain(s: &dyn Surface, colour: [u8; 3]) -> anyhow::Result<Picture> {
+    draw(s, |_, _| colour)
+}
+
+fn moving(s: &dyn Surface, frame: usize, noise: u8) -> anyhow::Result<Picture> {
+    draw(s, |x, y| {
+        let light = 255 - ((x + y + 236 - frame * 12) % 236).min(255) as u8;
+        // A fixed pattern that JPEG cannot make small.
+        let n = ((x * 7919 + y * 104_729 + x * y * 31) % 256) as u8 as u16 * u16::from(noise) / 255;
+        [light, light / 2, 90u8.saturating_add(n as u8)].map(|c| c.saturating_add(n as u8))
+    })
+}
+
+fn draw(s: &dyn Surface, pixel: impl Fn(usize, usize) -> [u8; 3]) -> anyhow::Result<Picture> {
+    let (_, screen) = s.info().screens().next().context("no screens")?;
+    let (w, h) = (usize::from(screen.width), usize::from(screen.height));
+    let rgb: Vec<u8> = (0..w * h).flat_map(|i| pixel(i % w, i / w)).collect();
+    Picture::from_rgb(screen.width, screen.height, &rgb, 90)
+}
+
+/// The processor time that this program used until now, in seconds.
+fn cpu_time() -> f64 {
+    let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+    unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
+    let s = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+    s(u.ru_utime) + s(u.ru_stime)
+}
+
+fn percent(cpu_before: f64, start: Instant) -> f64 {
+    (cpu_time() - cpu_before) / start.elapsed().as_secs_f64() * 100.0
+}

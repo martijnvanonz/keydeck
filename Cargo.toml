@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+keydeck-device = { path = "crates/device" }
+keydeck-platform = { path = "crates/platform" }
+anyhow = "1"
+log = "0.4"
+libc = "0.2"

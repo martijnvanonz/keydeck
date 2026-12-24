@@ -1,0 +1,12 @@
+[package]
+name = "keydeck-device"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+hidapi = { version = "2.6", features = ["macos-shared-device"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+jpeg-encoder = "0.7"
