@@ -15,10 +15,11 @@ tells the engine "calm on" or "calm off" with a message.
 | Crate | State |
 |---|---|
 | `crates/device` | ready (step 1), tested on the keypad |
-| `crates/platform` | Logi pause only |
-| `crates/cli` | test commands only |
-| `crates/engine` | gestures only (one to three taps, long press) |
-| `render`, `modules` | step 2 and later |
+| `crates/platform` | Logi pause, system load |
+| `crates/render` | ready (step 2) |
+| `crates/engine` | ready (step 2), tested with the fake keypad |
+| `crates/modules` | only the `test` module; the real modules come in step 3 and later |
+| `crates/cli` | `keydeck run`, and the test commands |
 
 ## Rules
 
@@ -34,7 +35,7 @@ tells the engine "calm on" or "calm off" with a message.
    The engine, the device and the modules have their own threads.
 6. **Tests need no keypad.** `FakeSurface` gets the same JPEG bytes and can save the panel as PNG.
 
-## Messages between engine and module (step 2)
+## Messages between engine and module
 
 Engine to module:
 
@@ -43,16 +44,29 @@ Engine to module:
 | `Appeared` | instance, key type, settings, key size |
 | `Disappeared` | instance |
 | `Down`, `Up` | instance |
-| `Gesture` | instance, and `Tap`, `DoubleTap`, `TripleTap` or `LongPress` |
+| `Gesture` | instance, `Tap`, `DoubleTap`, `TripleTap` or `LongPress`, and the action from the settings file |
 
 Module to engine:
 
 | Message | Data |
 |---|---|
-| `SetPicture` | instance, and one of: SVG, image, or frames with a time for each frame |
+| `SetPicture` | instance, and one of: SVG, image, or frames with a time for each frame. Frames can have a separate still picture for calm mode; without it, calm mode shows the first frame |
 
 A key has up to four actions: tap, double tap, triple tap and long press. The settings say which ones
 a key has. The highest number of taps acts at once on release. A lower number first waits 250 ms.
+
+## How the engine works
+
+- `core.rs` decides everything. It is a state machine without threads or a clock, so the tests need no waiting.
+- `run.rs` has the threads: device events, drawing, one for each module, and the engine. All mail comes
+  in one channel, with the time when it happened. So a busy engine does not change a gesture.
+- Drawing has its own thread. A version number stops an old picture from replacing a newer one.
+- When a page goes away, or the keypad: each held key gets `Up` (no gesture), then `Disappeared`.
+- The engine keeps the last picture of a hidden key, and shows it at once when its page comes back.
+- All animations count from one start time and change on ticks of 34 ms. With no animation on the
+  screen there are no ticks.
+- `Core` holds the keys on the screen apart from the list of pages, so that a page that is not in the
+  settings file (a long project list) can come later.
 
 ## Limits of the keypad that the design must respect
 
