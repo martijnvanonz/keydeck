@@ -36,6 +36,15 @@ pub enum Source {
 }
 
 impl Source {
+    /// All its pictures, without the times.
+    pub fn into_stills(self) -> impl Iterator<Item = Still> {
+        let (frames, still) = match self {
+            Source::Still(still) => (Vec::new(), Some(still)),
+            Source::Animation { frames, calm, .. } => (frames, calm),
+        };
+        frames.into_iter().map(|f| f.picture).chain(still)
+    }
+
     pub fn svg(text: impl Into<String>) -> Self {
         Self::Still(Still::Svg(text.into()))
     }

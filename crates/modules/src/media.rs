@@ -14,7 +14,7 @@ use keydeck_platform::media::{self, MediaKey};
 use keydeck_render::Source;
 use serde_json::Value;
 
-use crate::draw;
+use crate::{draw, spotify};
 
 pub const START: StartModule = StartModule {
     name: "media",
@@ -28,8 +28,17 @@ pub const START: StartModule = StartModule {
         "media.brightness_down",
         "media.brightness_up",
     ],
-    run: |inbox, outbox| run(&inbox, &outbox, media::press, media::muted),
+    run: |inbox, outbox| run(&inbox, &outbox, press, media::muted),
 };
+
+fn press(key: MediaKey) -> Result<(), &'static str> {
+    match key {
+        MediaKey::Next => spotify::skipped(false),
+        MediaKey::Previous => spotify::skipped(true),
+        _ => {}
+    }
+    media::press(key)
+}
 
 /// The key types, and also the actions of a gesture.
 const NAMES: [(&str, MediaKey); 8] = [

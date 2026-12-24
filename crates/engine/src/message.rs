@@ -50,6 +50,12 @@ pub enum FromModule {
         instance: Instance,
         picture: Source,
     },
+    /// Draws the pictures when there is time, and does not show them. A `SetPicture` with the same
+    /// pictures is then ready at once.
+    Prepare {
+        instance: Instance,
+        picture: Source,
+    },
     /// Shows a list over the full screen, in place of the page of this key. The engine adds a
     /// "back" key, and a "more" key for a long list. Each item becomes an instance of the same
     /// module, with its own `Appeared`. The instance ends when the list closes.
@@ -127,6 +133,10 @@ mod tests {
                 items: vec![item],
             },
             FromModule::CloseList { instance },
+            FromModule::Prepare {
+                instance,
+                picture: Source::svg("<svg/>"),
+            },
         ] {
             let text = serde_json::to_string(&message).unwrap();
             assert_eq!(serde_json::from_str::<FromModule>(&text).unwrap(), message);

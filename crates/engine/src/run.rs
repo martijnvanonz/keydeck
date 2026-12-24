@@ -6,7 +6,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use keydeck_device::Surface;
-use keydeck_render::Renderer;
+use keydeck_render::{Renderer, Still};
 
 use crate::core::{Core, Input, Job, Output};
 use crate::message::{FromModule, Instance, ToModule};
@@ -99,7 +99,7 @@ pub fn start(
         }
     })?;
 
-    let (jobs, job_rx) = channel();
+    let (jobs, job_rx) = channel::<Work>();
     let to_engine = mail.clone();
     spawn("render", move || render(&job_rx, &to_engine))?;
 
@@ -125,7 +125,7 @@ fn engine(
     mut core: Core,
     surface: &dyn Surface,
     inbox: &Receiver<Mail>,
-    jobs: &Sender<Job>,
+    jobs: &Sender<Work>,
     modules: &BTreeMap<String, Sender<ToModule>>,
 ) {
     let apply = |outputs: Vec<Output>| {
@@ -145,9 +145,12 @@ fn engine(
                     }
                 }
                 Output::Render(job) => {
-                    if jobs.send(job).is_err() {
+                    if jobs.send(Work::Show(job)).is_err() {
                         log::warn!("the drawing thread does not run");
                     }
+                }
+                Output::Prepare(job) => {
+                    let _ = jobs.send(Work::Prepare(job));
                 }
             }
         }
@@ -173,21 +176,45 @@ fn engine(
     apply(core.all_black());
 }
 
+enum Work {
+    Show(Job),
+    Prepare(Job),
+}
+
 /// Draws in its own thread, because a slow picture must not delay a key push.
-fn render(jobs: &Receiver<Job>, engine: &Sender<Mail>) {
+fn render(work: &Receiver<Work>, engine: &Sender<Mail>) {
     let mut renderer = Renderer::new();
     let mut waiting: VecDeque<Job> = VecDeque::new();
+    // The pictures to prepare, one at a time, so that a picture for the screen never waits long.
+    let mut later: Vec<(Still, u16, u16)> = Vec::new();
     loop {
-        if waiting.is_empty() {
-            match jobs.recv() {
-                Ok(job) => waiting.push_back(job),
+        let first = if waiting.is_empty() && later.is_empty() {
+            match work.recv() {
+                Ok(work) => Some(work),
                 Err(_) => return,
             }
-        }
-        for job in jobs.try_iter() {
-            add_job(&mut waiting, job);
+        } else {
+            None
+        };
+        for work in first.into_iter().chain(work.try_iter()) {
+            match work {
+                Work::Show(job) => add_job(&mut waiting, job),
+                Work::Prepare(job) => {
+                    let size = (job.width, job.height);
+                    later = job
+                        .source
+                        .into_stills()
+                        .map(|s| (s, size.0, size.1))
+                        .collect();
+                }
+            }
         }
         let Some(job) = waiting.pop_front() else {
+            if let Some((still, width, height)) = later.pop() {
+                if let Err(e) = renderer.prepare(&still, width, height) {
+                    log::warn!("a prepared picture is wrong: {e:#}");
+                }
+            }
             continue;
         };
         match renderer.render(&job.source, job.width, job.height) {
@@ -221,7 +248,7 @@ fn add_job(waiting: &mut VecDeque<Job>, job: Job) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use keydeck_render::Source;
+    use keydeck_render::{Frame, Source};
 
     #[test]
     fn a_newer_job_replaces_the_older_one() {
@@ -239,5 +266,48 @@ mod tests {
         }
         let left: Vec<u64> = waiting.iter().map(|j| j.version).collect();
         assert_eq!(left, [3, 2]);
+    }
+
+    #[test]
+    fn a_picture_for_the_screen_goes_before_the_prepared_ones() {
+        let svg = |n: u32| {
+            format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='{n}' height='9' fill='red'/></svg>")
+        };
+        let frames = (0..500)
+            .map(|n| Frame {
+                picture: Still::Svg(svg(n)),
+                millis: 34,
+            })
+            .collect();
+        let job = |version, source| Job {
+            instance: Instance(1),
+            version,
+            asked: Instant::now(),
+            source,
+            width: 118,
+            height: 118,
+        };
+        let animation = Source::Animation {
+            frames,
+            calm: None,
+            restart: true,
+        };
+        let (work, work_rx) = channel();
+        let (mail, answers) = channel();
+        work.send(Work::Prepare(job(1, animation))).unwrap();
+        work.send(Work::Show(job(2, Source::svg(svg(9))))).unwrap();
+        drop(work);
+        let begin = Instant::now();
+        let thread = std::thread::spawn(move || {
+            render(&work_rx, &mail);
+            begin.elapsed()
+        });
+        // The only answer is the one for the screen.
+        let Ok(Mail::Input(Input::Rendered { version, .. }, at)) = answers.recv() else {
+            panic!("there is no picture");
+        };
+        assert_eq!(version, 2);
+        assert!(answers.recv().is_err());
+        assert!(at - begin < thread.join().unwrap() / 2);
     }
 }

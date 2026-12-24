@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use keydeck_engine::gesture::Gesture;
@@ -36,6 +36,16 @@ const CHANGE: f64 = 0.7;
 /// After a tap, Spotify needs a moment before its answers are right.
 const TRUST_TAP: Duration = Duration::from_millis(900);
 const HISTORY: usize = 100;
+/// A new track within this time after a skip comes from that skip.
+const SKIP: Duration = Duration::from_secs(3);
+
+/// The last skip from any key, also one of the module `media`: back or not, and when.
+static SKIPPED: Mutex<Option<(bool, Instant)>> = Mutex::new(None);
+
+/// Tells the record to which side it must roll.
+pub fn skipped(back: bool) {
+    *SKIPPED.lock().unwrap() = Some((back, Instant::now()));
+}
 const ART_SIZE: u32 = 112;
 
 enum Mail {
@@ -67,6 +77,8 @@ struct Disc {
     /// 0 is stopped, 1 is full speed.
     speed: f64,
     change: Option<Change>,
+    /// The record that rolls in after this change, and if it goes back.
+    next: Option<(Art, bool)>,
     /// The time of the last frame that this module drew.
     last: Instant,
     /// Since when the engine turns the record. The angle is the one at that moment.
@@ -81,6 +93,7 @@ impl Disc {
             angle: 0.0,
             speed: 0.0,
             change: None,
+            next: None,
             last: now,
             turning: None,
         }
@@ -116,10 +129,27 @@ impl Disc {
         let over = |c: &Change| (now - c.begin).as_secs_f64() >= CHANGE;
         if self.change.as_ref().is_some_and(over) {
             self.change = None;
+            if let Some((art, back)) = self.next.take() {
+                self.swap(art, back, now);
+            }
         }
     }
 
+    /// Goes to the newest state without a movement.
+    fn settle(&mut self) {
+        self.change = None;
+        if let Some((art, _)) = self.next.take() {
+            self.art = art;
+        }
+        self.speed = self.target();
+    }
+
     fn swap(&mut self, art: Art, back: bool, now: Instant) {
+        if self.change.is_some() {
+            // A roll always goes to its end. Of more new records only the last one follows.
+            self.next = (art != self.art).then_some((art, back));
+            return;
+        }
         self.take(now);
         let from = std::mem::replace(&mut self.art, art);
         self.change = Some(Change {
@@ -158,20 +188,26 @@ impl Disc {
             return Source::Still(still(self.angle, self.speed));
         }
         // Whole steps give the same pictures in each turn, and those are drawn one time.
-        let first = (self.angle / STEP).round() as u32;
-        let frames = (0..STEPS)
-            .map(|n| Frame {
-                picture: still(f64::from((first + n) % STEPS) * STEP, 1.0),
-                millis: FRAME.as_millis() as u32,
-            })
-            .collect();
-        self.angle = f64::from(first % STEPS) * STEP;
+        let first = (self.angle / STEP).round() as u32 % STEPS;
+        self.angle = f64::from(first) * STEP;
         self.turning = Some(now);
-        Source::Animation {
-            frames,
-            calm: Some(still(0.0, 1.0)),
-            restart: true,
-        }
+        turn(&self.art, first)
+    }
+}
+
+/// One full turn, from this step.
+fn turn(art: &Art, first: u32) -> Source {
+    let still = |step| Still::Svg(key(&record(art, 0.0, f64::from(step) * STEP, 1.0)));
+    let frames = (0..STEPS)
+        .map(|n| Frame {
+            picture: still((first + n) % STEPS),
+            millis: FRAME.as_millis() as u32,
+        })
+        .collect();
+    Source::Animation {
+        frames,
+        calm: Some(still(0)),
+        restart: true,
     }
 }
 
@@ -294,6 +330,16 @@ impl Player {
         }
     }
 
+    /// Lets the engine draw the full turn while the record still speeds up or rolls in.
+    fn prepare(&self, art: &Art) {
+        if self.disc.playing && *art != Art::None {
+            for &instance in &self.keys {
+                let picture = turn(art, 0);
+                self.outbox.send(FromModule::Prepare { instance, picture });
+            }
+        }
+    }
+
     fn message(&mut self, message: ToModule, now: Instant) {
         match message {
             ToModule::Appeared { instance, .. } => {
@@ -304,8 +350,7 @@ impl Player {
                 }
                 // Nobody saw what happened before, so it does not move to its new state.
                 self.disc.take(now);
-                self.disc.change = None;
-                self.disc.speed = self.disc.target();
+                self.disc.settle();
                 self.show(now);
             }
             ToModule::Disappeared { instance } => {
@@ -324,6 +369,9 @@ impl Player {
                         self.trust_tap = Some(now + TRUST_TAP);
                         self.set_playing(!self.disc.playing, now);
                     }
+                    if action != Action::PlayPause {
+                        skipped(action == Action::Previous);
+                    }
                     std::thread::spawn(move || spotify::act(action));
                 }
             }
@@ -336,8 +384,10 @@ impl Player {
             self.disc.take(now);
             self.disc.playing = playing;
             if self.fresh {
-                self.disc.speed = self.disc.target();
+                self.disc.settle();
                 self.show(now);
+            } else {
+                self.prepare(&self.disc.art);
             }
         }
     }
@@ -355,7 +405,11 @@ impl Player {
             self.fresh &= self.waiting.is_some();
             return;
         }
-        let back = self.goes_back();
+        let skip = *SKIPPED.lock().unwrap();
+        let back = self.goes_back(
+            skip.filter(|(_, at)| *at + SKIP > now)
+                .map(|(back, _)| back),
+        );
         self.waiting = None;
         match &self.track {
             None => self.swap(Art::None, back, now),
@@ -379,20 +433,23 @@ impl Player {
         }
     }
 
-    /// Adds the track to the history. True when it is the one before the last.
-    fn goes_back(&mut self) -> bool {
+    /// Adds the track to the history. A skip says the direction, because the track before can be
+    /// one that this module never saw. Without a skip, the track before the last one means back.
+    fn goes_back(&mut self, skip: Option<bool>) -> bool {
         let Some(track) = self.track.as_ref().filter(|t| !t.dj) else {
             return false;
         };
-        if self.history.iter().rev().nth(1) == Some(&track.id) {
+        let back = skip.unwrap_or(self.history.iter().rev().nth(1) == Some(&track.id));
+        if back {
             self.history.pop_back();
-            return true;
         }
-        self.history.push_back(track.id.clone());
+        if self.history.back() != Some(&track.id) {
+            self.history.push_back(track.id.clone());
+        }
         if self.history.len() > HISTORY {
             self.history.pop_front();
         }
-        false
+        back
     }
 
     fn art(&mut self, url: String, bytes: Option<Vec<u8>>, now: Instant) {
@@ -414,10 +471,12 @@ impl Player {
     }
 
     fn swap(&mut self, art: Art, back: bool, now: Instant) {
+        if !self.fresh {
+            self.prepare(&art);
+        }
         self.disc.swap(art, back, now);
         if self.fresh {
-            self.disc.change = None;
-            self.disc.speed = self.disc.target();
+            self.disc.settle();
         }
         self.show(now);
     }
@@ -506,17 +565,39 @@ mod tests {
     fn the_track_before_the_last_one_means_back() {
         let (mail, _all) = channel();
         let mut player = Player::new(mail, Outbox::for_test().0);
-        let mut play = |id: &str| {
+        let mut play = |id: &str, skip| {
             player.track = Some(Track {
                 playing: true,
                 id: id.into(),
                 artwork: None,
                 dj: false,
             });
-            player.goes_back()
+            player.goes_back(skip)
         };
-        let back = ["a", "b", "c", "b", "a", "d"].map(&mut play);
+        let back = ["a", "b", "c", "b", "a", "d"].map(|id| play(id, None));
         assert_eq!(back, [false, false, false, true, true, false]);
+        // Back past the first track that it saw, and forward again.
+        let back = ["a", "z", "y"].map(|id| play(id, Some(true)));
+        assert_eq!(back, [true; 3]);
+        assert!(!play("z", Some(false)));
+        assert!(play("y", None));
+    }
+
+    #[test]
+    fn a_roll_goes_to_its_end_before_the_next_one() {
+        let now = Instant::now();
+        let mut disc = Disc::new(now);
+        disc.swap(art(), false, now);
+        disc.swap(Art::None, false, now);
+        disc.swap(Art::Dj, true, after(now, 0.1));
+        assert!(disc.art == art() && disc.change.as_ref().is_some_and(|c| c.begin == now));
+        disc.step(after(now, 0.71));
+        assert!(disc.art == Art::Dj && disc.change.as_ref().is_some_and(|c| c.back));
+        // Back to the record that rolls in already.
+        disc.swap(Art::None, false, after(now, 0.8));
+        disc.swap(Art::Dj, false, after(now, 0.9));
+        settle(&mut disc, after(now, 0.9));
+        assert!(disc.art == Art::Dj && disc.next.is_none());
     }
 
     /// Also saves the pictures in `target/spotify.png`, to look at them.

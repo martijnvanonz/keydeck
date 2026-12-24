@@ -93,6 +93,11 @@ impl Renderer {
         }
     }
 
+    /// Draws a picture that a later `render` needs.
+    pub fn prepare(&mut self, still: &Still, width: u16, height: u16) -> anyhow::Result<()> {
+        self.still(still, width, height).map(drop)
+    }
+
     /// How many pictures were really drawn, and did not come from the cache.
     pub fn drawn(&self) -> u64 {
         self.drawn

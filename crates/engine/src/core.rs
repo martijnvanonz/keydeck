@@ -32,8 +32,13 @@ pub enum Input {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Output {
     Show(ButtonId, Picture),
-    Send { module: String, message: ToModule },
+    Send {
+        module: String,
+        message: ToModule,
+    },
     Render(Job),
+    /// Only fills the cache, so there is no answer.
+    Prepare(Job),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -192,6 +197,12 @@ impl Core {
             Input::Device(event) => self.device(event, now),
             Input::Module(FromModule::SetPicture { instance, picture }) => {
                 self.set_picture(instance, picture, now);
+            }
+            Input::Module(FromModule::Prepare { instance, picture }) => {
+                if self.visible.values().any(|i| *i == instance) {
+                    let job = self.job(instance, picture, now);
+                    self.out.push(Output::Prepare(job));
+                }
             }
             Input::Module(FromModule::OpenList { instance, items }) => {
                 self.open_list(instance, items, now);
@@ -444,16 +455,21 @@ impl Core {
     }
 
     fn render(&mut self, instance: Instance, source: Source, now: Instant) {
+        let job = self.job(instance, source, now);
+        self.out.push(Output::Render(job));
+    }
+
+    fn job(&mut self, instance: Instance, source: Source, now: Instant) -> Job {
         self.versions += 1;
         let screen = self.slots[&instance].screen;
-        self.out.push(Output::Render(Job {
+        Job {
             instance,
             version: self.versions,
             asked: now,
             source,
             width: screen.width,
             height: screen.height,
-        }));
+        }
     }
 
     fn gesture(&mut self, button: ButtonId, gesture: Gesture) {
