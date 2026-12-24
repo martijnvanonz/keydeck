@@ -10,7 +10,15 @@ publish = false
 [workspace.dependencies]
 keydeck-device = { path = "crates/device" }
 keydeck-engine = { path = "crates/engine" }
+keydeck-modules = { path = "crates/modules" }
+keydeck-render = { path = "crates/render" }
 keydeck-platform = { path = "crates/platform" }
 anyhow = "1"
 log = "0.4"
 libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The drawing libraries are very slow without this, also in tests.
+[profile.dev.package."*"]
+opt-level = 2
