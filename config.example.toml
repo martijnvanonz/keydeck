@@ -13,8 +13,9 @@
 #   media.mute, media.volume_down, media.volume_up, media.previous, media.play_pause, media.next,
 #   media.brightness_down, media.brightness_up
 #               the name after the dot is also an action for a gesture
-# github.pulls  your most active projects on GitHub (first key: the most active); a tap opens the
-#               pull requests; needs the program gh with a login
+# github.pulls  the project of your last commit on GitHub, then the projects with the most days of
+#               work in two weeks; a tap opens the pull requests; needs the program gh with a login
+#               settings: owners, for example ["@me", "my-company"]; it is enough on one key
 #   launcher.open
 #               settings: open (an app, a file or a web page), label, icon (SVG, PNG or JPEG file;
 #               an SVG with currentColor gets the look of the other keys), zoom (makes an app icon larger)
