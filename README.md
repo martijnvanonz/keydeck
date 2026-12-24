@@ -22,3 +22,13 @@ While a command runs, it stops the Logi Plugin Service, and it starts the servic
 - Design: [ARCHITECTURE.md](ARCHITECTURE.md)
 - The protocol of the keypad: [docs/mx-keypad-protocol.md](docs/mx-keypad-protocol.md)
 - Third-party code: [THIRD_PARTY.md](THIRD_PARTY.md)
+
+## Good to know
+
+- Only for macOS, and only for the MX Creative Keypad (USB `046d:c354`).
+- This is early work. Use it at your own risk.
+- This project is not made, supported or approved by Logitech. Logitech, MX and Logi are names of Logitech.
+
+## Licence
+
+[MIT](LICENSE). The licence of third-party code is in [THIRD_PARTY.md](THIRD_PARTY.md).
