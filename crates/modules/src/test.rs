@@ -123,5 +123,6 @@ fn light(colour: &str) -> Source {
     Source::Animation {
         frames,
         calm: Some(Still::Svg(calm)),
+        restart: false,
     }
 }

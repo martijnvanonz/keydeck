@@ -68,6 +68,8 @@ struct Slot {
     rendered: Option<Rendered>,
     /// The version of `rendered`.
     version: u64,
+    /// When the first frame of an animation shows, counted from the start of the engine.
+    begin: Duration,
 }
 
 impl Slot {
@@ -84,6 +86,7 @@ impl Slot {
             screen,
             rendered: None,
             version: 0,
+            begin: Duration::ZERO,
         }
     }
 }
@@ -135,6 +138,7 @@ impl Core {
                         screen,
                         rendered: None,
                         version: 0,
+                        begin: Duration::ZERO,
                     },
                 );
             }
@@ -202,6 +206,11 @@ impl Core {
                 if let Some(slot) = self.slots.get_mut(&instance) {
                     if version > slot.version {
                         slot.version = version;
+                        slot.begin = if rendered.restart {
+                            on_tick(now.saturating_duration_since(self.start))
+                        } else {
+                            Duration::ZERO
+                        };
                         slot.rendered = Some(rendered);
                         self.paint(now);
                     }
@@ -475,16 +484,16 @@ impl Core {
         let time = now.saturating_duration_since(self.start);
         let mut next: Option<Duration> = None;
         for (button, _) in &self.screens {
-            let rendered = self
-                .visible
-                .get(button)
-                .and_then(|i| self.slots[i].rendered.as_ref());
+            let slot = self.visible.get(button).map(|i| &self.slots[i]);
+            let rendered = slot.and_then(|s| s.rendered.as_ref());
+            let begin = slot.map_or(Duration::ZERO, |s| s.begin);
             let picture = match rendered {
                 None => &self.black[button],
                 Some(r) if self.calm => r.calm.as_ref().unwrap_or(&r.frames[0].0),
                 Some(r) if r.frames.len() == 1 => &r.frames[0].0,
                 Some(r) => {
-                    let (picture, change) = frame_at(&r.frames, time);
+                    let (picture, change) = frame_at(&r.frames, time.saturating_sub(begin));
+                    let change = change + begin;
                     next = Some(next.map_or(change, |n| n.min(change)));
                     picture
                 }
@@ -561,6 +570,7 @@ mod tests {
         Rendered {
             frames: vec![(picture(n), Duration::ZERO)],
             calm: None,
+            restart: false,
         }
     }
 
@@ -792,6 +802,7 @@ mod tests {
         Rendered {
             frames: vec![(picture(1), ms(100)), (picture(2), ms(100))],
             calm,
+            restart: false,
         }
     }
 
@@ -820,7 +831,16 @@ mod tests {
     fn fast_frames_never_go_over_the_speed_of_the_keypad() {
         let mut t = Test::connected();
         let frames = (0..50).map(|n| (picture(n), ms(1))).collect();
-        t.rendered(0, A, 1, Rendered { frames, calm: None });
+        t.rendered(
+            0,
+            A,
+            1,
+            Rendered {
+                frames,
+                calm: None,
+                restart: false,
+            },
+        );
         let mut before = t.start;
         for _ in 0..20 {
             let next = t.core.next_deadline().unwrap();
@@ -828,6 +848,20 @@ mod tests {
             t.core.tick(next);
             before = next;
         }
+    }
+
+    #[test]
+    fn an_animation_can_begin_at_its_first_frame() {
+        let mut t = Test::connected();
+        let r = Rendered {
+            restart: true,
+            ..animation(None)
+        };
+        // The shared clock would show the second frame here.
+        assert_eq!(shown(&t.rendered(120, A, 1, r)), [(0, picture(1))]);
+        // It begins on tick 4 and the frame is 100 ms, so the next one is on tick 7.
+        assert_eq!(t.core.next_deadline(), Some(t.start + TICK * 7));
+        assert_eq!(shown(&t.core.tick(t.start + TICK * 7)), [(0, picture(2))]);
     }
 
     #[test]

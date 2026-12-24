@@ -26,6 +26,7 @@ pub struct Rendered {
     /// At least one. More than one is an animation.
     pub frames: Vec<(Picture, Duration)>,
     pub calm: Option<Picture>,
+    pub restart: bool,
 }
 
 struct Cached {
@@ -66,8 +67,13 @@ impl Renderer {
             Source::Still(still) => Ok(Rendered {
                 frames: vec![(self.still(still, width, height)?, Duration::ZERO)],
                 calm: None,
+                restart: false,
             }),
-            Source::Animation { frames, calm } => {
+            Source::Animation {
+                frames,
+                calm,
+                restart,
+            } => {
                 anyhow::ensure!(!frames.is_empty(), "an animation without frames");
                 Ok(Rendered {
                     frames: frames
@@ -81,6 +87,7 @@ impl Renderer {
                         .as_ref()
                         .map(|c| self.still(c, width, height))
                         .transpose()?,
+                    restart: *restart,
                 })
             }
         }
@@ -271,6 +278,7 @@ mod tests {
         let source = Source::Animation {
             frames: vec![frame("#f00"), frame("#0f0"), frame("#f00")],
             calm: Some(square("#0f0")),
+            restart: false,
         };
         let first = renderer.render(&source, 118, 118).unwrap();
         assert_eq!(renderer.drawn(), 2);
@@ -307,6 +315,7 @@ mod tests {
         let empty = Source::Animation {
             frames: vec![],
             calm: None,
+            restart: false,
         };
         for source in [
             Source::svg("no svg"),
@@ -325,6 +334,7 @@ mod tests {
                 millis: 40,
             }],
             calm: Some(square("#f00")),
+            restart: true,
         };
         let json = serde_json::to_string(&source).unwrap();
         assert!(json.contains("\"AP8H\""), "{json}");

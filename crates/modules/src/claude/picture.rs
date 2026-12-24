@@ -47,6 +47,7 @@ pub fn session(view: &View) -> Source {
     Source::Animation {
         frames: (0..steps).map(frame).collect(),
         calm: Some(still(None)),
+        restart: false,
     }
 }
 

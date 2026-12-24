@@ -29,6 +29,9 @@ pub enum Source {
         /// The picture for calm mode. Without it, calm mode shows the first frame.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         calm: Option<Still>,
+        /// True: the first frame shows first. False: it moves together with all other animations.
+        #[serde(default)]
+        restart: bool,
     },
 }
 

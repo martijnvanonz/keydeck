@@ -15,10 +15,10 @@ tells the engine "calm on" or "calm off" with a message.
 | Crate | State |
 |---|---|
 | `crates/device` | ready (step 1), tested on the keypad |
-| `crates/platform` | Logi pause, system load, media keys, open apps and links, iTerm sessions, the glow |
+| `crates/platform` | Logi pause, system load, media keys, open apps and links, iTerm sessions, the glow, Spotify |
 | `crates/render` | ready (step 2) |
 | `crates/engine` | ready (step 2), tested with the fake keypad |
-| `crates/modules` | `claude`, `launcher`, `media` and `test`; more come later |
+| `crates/modules` | `claude`, `launcher`, `media`, `spotify` and `test`; more come later |
 | `crates/cli` | `keydeck run`, and the test commands |
 
 ## Rules
@@ -65,7 +65,8 @@ a key has. The highest number of taps acts at once on release. A lower number fi
 - Drawing has its own thread. A version number stops an old picture from replacing a newer one.
 - When a page goes away, or the keypad: each held key gets `Up` (no gesture), then `Disappeared`.
 - The engine keeps the last picture of a hidden key, and shows it at once when its page comes back.
-- All animations count from one start time and change on ticks of 34 ms. With no animation on the
+- All animations count from one start time and change on ticks of 34 ms. An animation with `restart` counts from
+  the moment that it is ready, so a module can go on from what it drew before. With no animation on the
   screen there are no ticks.
 - "Back", "more" and the page buttons act when they go down. Their release on the new page does nothing.
   A page button also closes a list.

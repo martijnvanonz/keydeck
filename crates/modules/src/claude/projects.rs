@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use image::imageops::FilterType;
 use serde::Deserialize;
 use serde_json::Value;
+
+use crate::draw;
 
 /// The size of the tile in the picture of a key. A larger icon only costs time in each frame.
 const ICON: u32 = 104;
@@ -161,22 +162,9 @@ impl Projects {
                 let bytes = std::fs::read(path)
                     .map_err(|e| log::warn!("cannot read the icon {}: {e}", path.display()))
                     .ok()?;
-                Some(small(bytes).into())
+                Some(draw::shrink(bytes, ICON).into())
             })
             .clone()
-    }
-}
-
-/// Makes a PNG or JPEG as large as the tile. An SVG stays as it is.
-fn small(bytes: Vec<u8>) -> Vec<u8> {
-    let Ok(image) = image::load_from_memory(&bytes) else {
-        return bytes;
-    };
-    let mut png = std::io::Cursor::new(Vec::new());
-    let image = image.resize_to_fill(ICON, ICON, FilterType::Lanczos3);
-    match image.to_rgba8().write_to(&mut png, image::ImageFormat::Png) {
-        Ok(()) => png.into_inner(),
-        Err(_) => bytes,
     }
 }
 
@@ -282,8 +270,8 @@ mod tests {
         let mut png = std::io::Cursor::new(Vec::new());
         let large = image::RgbImage::new(600, 400);
         large.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        let icon = image::load_from_memory(&small(png.into_inner())).unwrap();
+        let icon = image::load_from_memory(&draw::shrink(png.into_inner(), ICON)).unwrap();
         assert_eq!((icon.width(), icon.height()), (ICON, ICON));
-        assert_eq!(small(b"<svg/>".to_vec()), b"<svg/>");
+        assert_eq!(draw::shrink(b"<svg/>".to_vec(), ICON), b"<svg/>");
     }
 }

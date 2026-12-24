@@ -4,7 +4,8 @@ Our own software for the Logitech MX Creative Keypad. It talks directly to the k
 Logi Options+. (The name is a working name.)
 
 Ready: the driver, a keypad without hardware for tests, the engine (pages, settings, gestures, animations,
-calm mode), and keys for sound, music, brightness, apps, links and Claude Code sessions.
+calm mode), and keys for sound, music, brightness, apps, links, Claude Code
+sessions, and the album picture of Spotify as a turning record.
 
 ```sh
 cargo build --release
