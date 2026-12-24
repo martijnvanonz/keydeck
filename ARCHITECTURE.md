@@ -14,7 +14,7 @@ tells the engine "calm on" or "calm off" with a message.
 
 | Crate | State |
 |---|---|
-| `crates/device` | step 1; key pushes and long use are not tested on the keypad yet |
+| `crates/device` | ready (step 1), tested on the keypad |
 | `crates/platform` | Logi pause only |
 | `crates/cli` | test commands only |
 | `render`, `engine`, `modules` | step 2 and later |
