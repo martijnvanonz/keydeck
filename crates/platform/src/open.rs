@@ -30,6 +30,21 @@ fn run(args: &[&str]) -> Result<(), String> {
     Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
 }
 
+/// The path of an app with this name, for example "Calendar".
+pub fn find_app(name: &str) -> Option<String> {
+    let own = format!("{}/Applications", std::env::var("HOME").unwrap_or_default());
+    let folders = [
+        "/Applications",
+        "/System/Applications",
+        "/System/Applications/Utilities",
+        "/System/Library/CoreServices",
+        &own,
+    ];
+    let name = name.trim_end_matches(".app");
+    let mut paths = folders.iter().map(|f| format!("{f}/{name}.app"));
+    paths.find(|p| std::path::Path::new(p).exists())
+}
+
 /// The icon of an app or a file, as PNG.
 pub fn icon(path: &str) -> Option<Vec<u8>> {
     if !std::path::Path::new(path).exists() {
@@ -65,6 +80,14 @@ mod tests {
         let png = icon("/System/Applications/Calculator.app").unwrap();
         assert!(png.starts_with(b"\x89PNG"));
         assert_eq!(icon("/no/such.app"), None);
+    }
+
+    #[test]
+    fn the_name_of_an_app_is_enough() {
+        let path = Some("/System/Applications/Calculator.app".to_string());
+        assert_eq!(find_app("Calculator"), path);
+        assert_eq!(find_app("Calculator.app"), path);
+        assert_eq!(find_app("No Such App"), None);
     }
 
     #[test]

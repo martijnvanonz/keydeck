@@ -1,5 +1,5 @@
 # The settings of keydeck. Copy this file to ~/.config/keydeck/config.toml.
-# After a change, choose "Load the settings again" in the menu bar.
+# keydeck loads the file by itself after a change.
 #
 # Each [[pages]] is a page. The page buttons go to the page before and after.
 # Each [[pages.keys]] is a key on that page:
@@ -17,7 +17,7 @@
 #               work in two weeks; a tap opens the pull requests; needs the program gh with a login
 #               settings: owners, for example ["@me", "my-company"]; it is enough on one key
 #   launcher.open
-#               settings: open (an app, a file or a web page), label, icon (SVG, PNG or JPEG file;
+#               settings: open (the name of an app, a file or a web page), label, icon (SVG, PNG or JPEG file;
 #               an SVG with currentColor gets the look of the other keys), zoom (makes an app icon larger)
 #   spotify.disc
 #               the album picture of Spotify, which turns while music plays; a tap is play or pause

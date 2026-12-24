@@ -1,11 +1,14 @@
 //! `keydeck`: the program for the keypad, and commands to test the keypad.
 
+mod deck;
+mod mcp;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use keydeck_device::fake::FakeSurface;
@@ -23,6 +26,7 @@ keydeck run   [settings]   the real program; settings: ~/.config/keydeck/config.
 keydeck app   [settings]   the same with an icon in the menu bar; scripts/install.sh starts this at login
 keydeck pictures <folder> [settings]
                            saves a picture of each page, without a keypad
+keydeck mcp   [settings]   lets an AI see and change the keys; Claude Code starts it
 keydeck glow <colour>      a short glow around the iTerm window; the Claude keys use it
 
 keydeck demo  [seconds]    colours on all keys; a push makes a key white
@@ -79,6 +83,9 @@ fn main() -> anyhow::Result<()> {
             run(&path, &options, &inbox, None)
         };
     }
+    if command == "mcp" {
+        return mcp::serve(&settings_path(args.get(1))?);
+    }
     if command == "pictures" {
         return pictures(args.get(1).context(USAGE)?, &settings_path(args.get(2))?);
     }
@@ -124,10 +131,21 @@ fn settings_path(arg: Option<&String>) -> anyhow::Result<PathBuf> {
 }
 
 fn load(path: &Path) -> anyhow::Result<(Config, Vec<StartModule>)> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read the settings file {}", path.display()))?;
+    parse(&text).with_context(|| format!("the settings file {} has an error", path.display()))
+}
+
+fn parse(text: &str) -> anyhow::Result<(Config, Vec<StartModule>)> {
     let modules = keydeck_modules::all();
     let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
     let keys = keydeck_device::mx_keypad::info().screens().count() as u8;
-    Ok((Config::load(path, &types, keys)?, modules))
+    Ok((Config::parse(text, &types, keys)?, modules))
+}
+
+/// When the settings file changed last.
+fn changed(path: &Path) -> Option<SystemTime> {
+    path.metadata().ok()?.modified().ok()
 }
 
 fn pictures(folder: &str, settings: &Path) -> anyhow::Result<()> {
@@ -150,6 +168,8 @@ fn pictures(folder: &str, settings: &Path) -> anyhow::Result<()> {
 
 /// How often the load of the Mac is read, for calm mode.
 const LOAD_EACH: Duration = Duration::from_secs(5);
+/// How often the program looks if the settings file changed.
+const LOOK_EACH: Duration = Duration::from_secs(1);
 
 struct Options {
     access: Access,
@@ -234,6 +254,7 @@ fn run(
         let text = format!("The settings are wrong: {e:#}").replace('\n', " ");
         say(text.chars().take(160).collect());
     };
+    let mut seen = changed(path);
     // Before anything touches the keypad: a wrong file must not stop the Logi service.
     let mut loaded = loop {
         match load(path) {
@@ -241,9 +262,14 @@ fn run(
             Err(e) if status.is_none() => return Err(e),
             Err(e) => wrong(&e),
         }
-        if !matches!(orders.recv(), Ok(Order::LoadSettings)) {
-            return Ok(());
+        loop {
+            match orders.recv_timeout(LOOK_EACH) {
+                Err(RecvTimeoutError::Timeout) if changed(path) == seen => {}
+                Err(RecvTimeoutError::Timeout) | Ok(Order::LoadSettings) => break,
+                _ => return Ok(()),
+            }
         }
+        seen = changed(path);
     };
     let _lock = lock()?;
     // Dropped last, so that the Logi service starts after our program released the keypad.
@@ -261,20 +287,31 @@ fn run(
             log::warn!("the media keys need the Accessibility permission of macOS");
             say("The media keys need the Accessibility permission".into());
         }
+        let mut load_read: Option<Instant> = None;
         let next = loop {
-            let load_now = keydeck_platform::load::per_core().filter(|_| watch_load);
+            let read = watch_load && load_read.is_none_or(|t| t.elapsed() >= LOAD_EACH);
+            let load_now = read.then(keydeck_platform::load::per_core).flatten();
+            if read {
+                load_read = Some(Instant::now());
+            }
             if let Some(on) = load_now.and_then(|load| switch.update(load)) {
                 log::info!("calm mode {}", if on { "on" } else { "off" });
                 engine.set_calm(on);
             }
-            match orders.recv_timeout(LOAD_EACH) {
-                Ok(Order::LoadSettings) => match load(path) {
-                    Ok(loaded) => break Some(loaded),
-                    // The keypad goes on with the old settings.
-                    Err(e) => wrong(&e),
-                },
-                Err(RecvTimeoutError::Timeout) if !engine.stopped() => {}
+            match orders.recv_timeout(LOOK_EACH) {
+                Ok(Order::LoadSettings) => {}
+                Err(RecvTimeoutError::Timeout) if !engine.stopped() => {
+                    if changed(path) == seen {
+                        continue;
+                    }
+                }
                 _ => break None,
+            }
+            seen = changed(path);
+            match load(path) {
+                Ok(loaded) => break Some(loaded),
+                // The keypad goes on with the old settings.
+                Err(e) => wrong(&e),
             }
         };
         engine.stop()?;

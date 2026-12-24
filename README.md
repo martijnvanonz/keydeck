@@ -67,6 +67,16 @@ subagents still run shows as done.
 - The protocol of the keypad: [docs/mx-keypad-protocol.md](docs/mx-keypad-protocol.md)
 - Third-party code: [THIRD_PARTY.md](THIRD_PARTY.md)
 
+## Let an AI build your deck
+
+`keydeck mcp` lets an AI see the deck, change keys and pages, look at the result, and undo. For Claude Code:
+
+```sh
+claude mcp add --scope user keydeck -- ~/Applications/keydeck.app/Contents/MacOS/keydeck mcp
+```
+
+Then say in a new session, for example: "make a key for Calendar on page 3". The keypad shows it at once.
+
 ## Good to know
 
 - Only for macOS, and only for the MX Creative Keypad (USB `046d:c354`).

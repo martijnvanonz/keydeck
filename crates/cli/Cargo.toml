@@ -14,3 +14,6 @@ log.workspace = true
 libc.workspace = true
 env_logger = "0.11"
 ctrlc = { version = "3", features = ["termination"] }
+toml_edit = "0.25.22"
+serde_json.workspace = true
+base64 = "0.23.1"

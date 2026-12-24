@@ -76,7 +76,7 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
 
 fn target(gesture: Gesture, action: Option<&Value>, own: Option<String>) -> Option<String> {
     match action {
-        Some(action) => action.as_str().map(home),
+        Some(action) => action.as_str().map(whole),
         None if gesture == Gesture::Tap => own,
         None => None,
     }
@@ -84,7 +84,7 @@ fn target(gesture: Gesture, action: Option<&Value>, own: Option<String>) -> Opti
 
 fn read(settings: &Map<String, Value>) -> Key {
     let text = |name: &str| settings.get(name).and_then(Value::as_str);
-    let open = text("open").map(home);
+    let open = text("open").map(whole);
     if open.is_none() {
         log::warn!("a launcher.open key has no \"open\" in its settings");
     }
@@ -120,12 +120,27 @@ fn read(settings: &Map<String, Value>) -> Key {
     }
     if let Some(label) = label {
         content += &draw::label(label);
+    } else if content.is_empty() {
+        // A key that does something must never look empty.
+        content = draw::label(text("open").unwrap_or("no \"open\""));
     }
     Key {
         open,
         normal: draw::key(&content, false),
         lit: draw::key(&content, true),
     }
+}
+
+/// What `open` means: the name of an app is enough.
+fn whole(target: &str) -> String {
+    let path = home(target);
+    if path.contains(['/', ':']) {
+        return path;
+    }
+    open::find_app(&path).unwrap_or_else(|| {
+        log::warn!("there is no app {path}");
+        path
+    })
 }
 
 /// `~/` is the home folder.

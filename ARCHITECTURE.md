@@ -19,7 +19,7 @@ tells the engine "calm on" or "calm off" with a message.
 | `crates/render` | ready (step 2) |
 | `crates/engine` | ready (step 2), tested with the fake keypad |
 | `crates/modules` | `claude`, `github`, `launcher`, `media`, `spotify` and `test`; more come later |
-| `crates/cli` | `keydeck run`, and the test commands |
+| `crates/cli` | `keydeck run`, the AI connection (`keydeck mcp`), and the test commands |
 
 ## Rules
 

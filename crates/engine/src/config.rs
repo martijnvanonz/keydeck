@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
-use std::path::Path;
 
 use anyhow::Context;
 use keydeck_device::ButtonId;
@@ -101,13 +100,6 @@ struct RawKey {
 
 impl Config {
     /// `types` are the key types that exist, as "module.type". `keys` is the number of keys with a screen.
-    pub fn load(path: &Path, types: &[&str], keys: u8) -> anyhow::Result<Self> {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("cannot read the settings file {}", path.display()))?;
-        Self::parse(&text, types, keys)
-            .with_context(|| format!("the settings file {} has an error", path.display()))
-    }
-
     pub fn parse(text: &str, types: &[&str], keys: u8) -> anyhow::Result<Self> {
         let raw: RawConfig = toml::from_str(text)?;
         anyhow::ensure!(!raw.pages.is_empty(), "there is no [[pages]] in it");
