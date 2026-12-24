@@ -3,7 +3,10 @@
 use std::process::Command;
 
 use objc2::AllocAnyThread;
-use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSWorkspace};
+use objc2_app_kit::{
+    NSBitmapImageFileType, NSBitmapImageRep, NSColorRenderingIntent, NSColorSpace, NSWorkspace,
+};
+use objc2_core_graphics::CGImage;
 use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 /// Opens a web address, an app or a file, as a double click does. It waits until macOS took it.
@@ -36,7 +39,16 @@ pub fn icon(path: &str) -> Option<Vec<u8>> {
     let mut size = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(256.0, 256.0));
     // `size` lives longer than the call, and there are no hints.
     let image = unsafe { image.CGImageForProposedRect_context_hints(&mut size, None, None) }?;
-    let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &image);
+    png(&image)
+}
+
+/// Without the change to sRGB, the colours are those of the screen, and too pale on the keypad.
+pub(crate) fn png(image: &CGImage) -> Option<Vec<u8>> {
+    let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), image)
+        .bitmapImageRepByConvertingToColorSpace_renderingIntent(
+            &NSColorSpace::sRGBColorSpace(),
+            NSColorRenderingIntent::Default,
+        )?;
     // An empty dictionary has no value of a wrong type.
     let png = unsafe {
         bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())

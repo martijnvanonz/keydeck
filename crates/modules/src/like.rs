@@ -223,29 +223,18 @@ impl Likes {
 }
 
 fn picture(heart: Heart, down: bool) -> Source {
-    const HEART: &str =
-        "M58 85 C22 61 24 35 42 33 C51 32 56 38 58 44 C60 38 65 32 74 33 C92 35 94 61 58 85 Z";
-    let line = |colour: &str| {
-        format!("<path d='{HEART}' fill='none' stroke='{colour}' stroke-width='6' stroke-linejoin='round'/>")
-    };
-    let small = |text: &str| {
-        let heart = line("#8a8d99");
-        format!(
-            "<g transform='translate(17.4 6) scale(0.7)'>{heart}</g>{}",
-            draw::label(text)
-        )
-    };
+    const GREY: &str = "#6d707c";
+    let large = |name: &str, colour: &str| draw::symbol(name, colour, 59.0, 62.0);
+    let small = |text: &str| draw::symbol("heart", GREY, 48.0, 44.0) + &draw::label(text);
     let content = match heart {
-        Heart::Liked(true) => format!(
-            "<path d='{HEART}' fill='#1ed760' stroke='#1ed760' stroke-width='6' stroke-linejoin='round'/>"
-        ),
-        Heart::Liked(false) => line("#fff"),
-        Heart::NoSong | Heart::Unknown => line("#4a4c57"),
+        Heart::Liked(true) => large("heart.fill", "#1ed760"),
+        Heart::Liked(false) => large("heart", "#ffffff"),
+        Heart::NoSong | Heart::Unknown => large("heart", "#3c3e48"),
         Heart::Login => small("log in"),
         Heart::LoginBusy => small("see browser"),
         Heart::Fault => small("no answer"),
     };
-    draw::tile(draw::DARK, &content, down)
+    draw::key(&content, down)
 }
 
 /// Does the questions one after the other, until the module ends.

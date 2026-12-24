@@ -219,13 +219,13 @@ fn key(content: &str) -> String {
 
 fn record(art: &Art, x: f64, angle: f64, speed: f64) -> String {
     let dark = 0.45 * (1.0 - speed);
-    let shade = format!("<circle cx='58' cy='58' r='55' fill='#08080a' fill-opacity='{dark:.3}'/>");
-    let hole = "<circle cx='58' cy='58' r='11' fill='#08080a' fill-opacity='0.55'/><circle cx='58' cy='58' r='5.5' fill='#08080a'/>";
+    let shade = format!("<circle cx='58' cy='58' r='55' fill='#000' fill-opacity='{dark:.3}'/>");
+    let hole = "<circle cx='58' cy='58' r='11' fill='#000' fill-opacity='0.55'/><circle cx='58' cy='58' r='5.5' fill='#000'/>";
     let content = match art {
         Art::None => format!("<circle cx='58' cy='58' r='55' fill='#17181e'/><g fill='none' stroke='#23252d' stroke-width='1.5'><circle cx='58' cy='58' r='40'/><circle cx='58' cy='58' r='28'/></g>{hole}"),
         Art::Picture(picture) => format!(
             "<g clip-path='url(#disc)'><g transform='rotate({angle:.2} 58 58)'>{}</g></g>{shade}{hole}",
-            draw::picture(picture, 58, ART_SIZE)
+            draw::picture(picture, 58, ART_SIZE as i32)
         ),
         // A blue record with a green ring that pulses, and a small ring that goes around in it.
         Art::Dj => {

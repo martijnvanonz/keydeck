@@ -1,7 +1,8 @@
 //! `launcher.open`: opens an app, a file or a web page.
 //!
-//! Settings: `open` (what a tap opens), and if you want `label`, `icon` (an SVG, PNG or JPEG file)
-//! and `colour`. An app without an icon gets its own icon. An action of a gesture is also
+//! Settings: `open` (what a tap opens), and if you want `label`, and `icon` (an SVG, PNG or JPEG file)
+//! or `symbol` (the name of an icon of macOS) with its `colour`. An app without these gets its own icon,
+//! and `zoom` makes that larger, for example 1.2 to hide its edge. An action of a gesture is also
 //! something to open.
 
 use std::collections::BTreeMap;
@@ -21,6 +22,9 @@ pub const START: StartModule = StartModule {
     types: &["launcher.open"],
     run,
 };
+
+/// An app icon has an empty edge. At this size its picture fills the key.
+const APP: i32 = 132;
 
 struct Key {
     open: Option<String>,
@@ -90,20 +94,28 @@ fn read(settings: &Map<String, Value>) -> Key {
     let label = text("label");
     let mut content = String::new();
     if let Some(file) = file {
-        let (y, size) = if label.is_some() { (48, 50) } else { (58, 62) };
+        let (y, size) = if label.is_some() { (46, 62) } else { (58, 80) };
         content += &draw::picture(&file, y, size);
+    } else if let Some(name) = text("symbol") {
+        let (y, size) = if label.is_some() {
+            (46.0, 50.0)
+        } else {
+            (58.0, 62.0)
+        };
+        content += &draw::symbol(name, text("colour").unwrap_or("#ffffff"), y, size);
     } else if let Some(icon) = app.and_then(open::icon) {
-        let (y, size) = if label.is_some() { (47, 66) } else { (58, 88) };
+        let (y, size) = if label.is_some() { (44, 78) } else { (58, APP) };
+        let zoom = settings.get("zoom").and_then(Value::as_f64).unwrap_or(1.0);
+        let size = (f64::from(size) * zoom.clamp(0.2, 3.0)) as i32;
         content += &draw::picture(&icon, y, size);
     }
     if let Some(label) = label {
         content += &draw::label(label);
     }
-    let colour = text("colour").unwrap_or(draw::DARK);
     Key {
         open,
-        normal: draw::tile(colour, &content, false),
-        lit: draw::tile(colour, &content, true),
+        normal: draw::key(&content, false),
+        lit: draw::key(&content, true),
     }
 }
 

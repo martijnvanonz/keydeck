@@ -70,7 +70,8 @@ fn draw_session(view: &View, at: Option<f64>) -> String {
         Some(icon) => {
             svg += &draw::picture(icon, 58, 102);
             if idle {
-                svg += "<rect x='7' y='7' width='102' height='102' fill='#08080a' fill-opacity='0.5'/>";
+                svg +=
+                    "<rect x='7' y='7' width='102' height='102' fill='#000' fill-opacity='0.5'/>";
             }
         }
         None => svg += &big_letters(&look.letters, 75, 48, if idle { "#8b8d99" } else { "#fff" }),
@@ -82,7 +83,7 @@ fn draw_session(view: &View, at: Option<f64>) -> String {
             pulse * 0.3
         );
     }
-    svg += &format!("<rect {TRACK} stroke='#08080a' stroke-width='9'/>");
+    svg += &format!("<rect {TRACK} stroke='#000' stroke-width='9'/>");
     let ring = |colour: &str, opacity: f64| {
         format!("<rect {TRACK} stroke='{colour}' stroke-opacity='{opacity:.2}' stroke-width='5'/>")
     };
@@ -143,7 +144,7 @@ pub fn project(look: &Look, lit: bool) -> Source {
     };
     let light = if lit { 0.25 } else { 0.0 };
     Source::svg(format!(
-        "{START}{}<rect x='7' y='82' width='102' height='27' fill='{}'/>{icon}{}<rect {TILE} fill='#fff' fill-opacity='{light}'/><rect {TRACK} stroke='#08080a' stroke-width='9'/></svg>",
+        "{START}{}<rect x='7' y='82' width='102' height='27' fill='{}'/>{icon}{}<rect {TILE} fill='#fff' fill-opacity='{light}'/><rect {TRACK} stroke='#000' stroke-width='9'/></svg>",
         tile(blend(look.colour, WHITE, 0.2), blend(look.colour, BLACK, 0.22)),
         hex(blend(look.colour, BLACK, 0.55)),
         big_letters(&name, 100, if name.chars().count() > 11 { 11 } else { 13 }, "#fff"),
@@ -168,7 +169,7 @@ fn big_letters(text: &str, y: u32, size: u32, colour: &str) -> String {
 }
 
 fn badge(x: u32, colour: &str) -> String {
-    format!("<circle cx='{x}' cy='25' r='17' fill='#08080a'/><circle cx='{x}' cy='25' r='13.5' fill='{colour}'/>")
+    format!("<circle cx='{x}' cy='25' r='17' fill='#000'/><circle cx='{x}' cy='25' r='13.5' fill='{colour}'/>")
 }
 
 fn count(x: u32, number: u32, colour: &str, text_colour: &str) -> String {

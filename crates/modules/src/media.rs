@@ -16,6 +16,9 @@ use serde_json::Value;
 
 use crate::{draw, spotify};
 
+/// The sound is off.
+const RED: &str = "#ff5347";
+
 pub const START: StartModule = StartModule {
     name: "media",
     types: &[
@@ -193,40 +196,23 @@ fn wanted(own: MediaKey, gesture: Gesture, action: Option<&Value>) -> Option<Med
 }
 
 fn draw_key(key: &Key, silent: bool) -> Source {
-    const SPEAKER: &str = "<path d='M26 49 h11 l15 -13 v44 l-15 -13 h-11 z' fill='#fff' stroke='#fff' stroke-width='4' stroke-linejoin='round'/>";
-    const LINE: &str = "fill='none' stroke='#fff' stroke-width='6' stroke-linecap='round'";
-    let sun = |rays: u32| {
-        let rays: String = (0..8)
-            .map(|n| {
-                let end = 17 + rays;
-                let turn = n * 45;
-                format!(
-                    "<path d='M39 43 v-{}' transform='rotate({turn} 39 58)' {LINE}/>",
-                    end - 17
-                )
-            })
-            .collect();
-        format!("<circle cx='39' cy='58' r='9' fill='#fff'/>{rays}")
+    const WHITE: &str = "#ffffff";
+    let (name, colour) = match key.media {
+        MediaKey::Mute if silent => ("speaker.slash.fill", RED),
+        MediaKey::Mute => ("speaker.wave.2.fill", WHITE),
+        MediaKey::VolumeUp => ("speaker.plus.fill", WHITE),
+        MediaKey::VolumeDown => ("speaker.minus.fill", WHITE),
+        MediaKey::BrightnessUp => ("sun.max.fill", "#ffc24d"),
+        MediaKey::BrightnessDown => ("sun.min.fill", "#c98f2e"),
+        MediaKey::PlayPause => ("playpause.fill", WHITE),
+        MediaKey::Next => ("forward.end.fill", WHITE),
+        MediaKey::Previous => ("backward.end.fill", WHITE),
     };
-    let plus = "M75 58 h18 M84 49 v18";
-    let minus = "M75 58 h18";
-    let content = match key.media {
-        MediaKey::Mute if silent => {
-            format!("{SPEAKER}<path d='M68 47 l22 22 M90 47 l-22 22' {LINE}/>")
-        }
-        MediaKey::Mute => {
-            format!("{SPEAKER}<path d='M66 47 q8 11 0 22 M78 39 q14 19 0 38' {LINE}/>")
-        }
-        MediaKey::VolumeUp => format!("{SPEAKER}<path d='{plus}' {LINE}/>"),
-        MediaKey::VolumeDown => format!("{SPEAKER}<path d='{minus}' {LINE}/>"),
-        MediaKey::BrightnessUp => format!("{}<path d='{plus}' {LINE}/>", sun(5)),
-        MediaKey::BrightnessDown => format!("{}<path d='{minus}' {LINE}/>", sun(1)),
-        MediaKey::PlayPause => "<path d='M26 39 l26 19 l-26 19 z M71 39 v38 M88 39 v38' fill='#fff' stroke='#fff' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>".into(),
-        MediaKey::Next => "<path d='M36 38 l30 20 l-30 20 z M80 38 v40' fill='#fff' stroke='#fff' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>".into(),
-        MediaKey::Previous => "<path d='M80 38 l-30 20 l30 20 z M36 38 v40' fill='#fff' stroke='#fff' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/>".into(),
+    let size = match key.media {
+        MediaKey::BrightnessUp | MediaKey::BrightnessDown => 62.0,
+        _ => 56.0,
     };
-    let red = key.media == MediaKey::Mute && silent;
-    draw::tile(if red { "#b3352f" } else { draw::DARK }, &content, key.down)
+    draw::key(&draw::symbol(name, colour, 58.0, size), key.down)
 }
 
 #[cfg(test)]
@@ -314,6 +300,14 @@ mod tests {
             action: None,
         };
         tx.send(tap).unwrap();
+        // The first time, macOS needs a moment to find its symbols.
+        let key = Key {
+            media: MediaKey::Mute,
+            down: false,
+            repeat: None,
+        };
+        let (off, on) = (draw_key(&key, true), draw_key(&key, false));
+        assert_ne!(off, on);
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(300));
             drop(tx);
@@ -327,7 +321,12 @@ mod tests {
         drop(outbox);
         let red: Vec<bool> = pictures
             .iter()
-            .map(|m| format!("{m:?}").contains("#b3352f"))
+            .map(|m| {
+                let FromModule::SetPicture { picture, .. } = m else {
+                    panic!("only pictures");
+                };
+                picture == off
+            })
             .collect();
         assert_eq!(red, [false, true]);
     }
