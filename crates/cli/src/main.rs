@@ -9,10 +9,12 @@ use anyhow::Context;
 use keydeck_device::fake::FakeSurface;
 use keydeck_device::mx_keypad::{Access, MxKeypad};
 use keydeck_device::{Event, Picture, Surface};
+use keydeck_engine::gesture::{Gesture, Gestures, Wanted};
 use keydeck_platform::logi::LogiPause;
 
 const USAGE: &str = "\
 keydeck demo  [seconds]    colours on all keys; a push makes a key white
+keydeck gestures [seconds] tap = blue, double tap = green, long press = purple
 keydeck speed [seconds]    measures how many pictures the keypad shows
 keydeck idle  [seconds]    shows still pictures and measures the processor time
 keydeck fake  <file.png>   draws the demo without a keypad
@@ -37,7 +39,7 @@ fn main() -> anyhow::Result<()> {
         rainbow(&surface)?;
         return handle.save_png(path);
     }
-    if !["demo", "speed", "idle"].contains(&command) {
+    if !["demo", "gestures", "speed", "idle"].contains(&command) {
         println!("{USAGE}");
         return Ok(());
     }
@@ -68,6 +70,7 @@ fn main() -> anyhow::Result<()> {
 
     match command {
         "demo" => demo(&keypad, &events, time, &quit),
+        "gestures" => gestures(&keypad, &events, time, &quit),
         "speed" => speed(&keypad, &events, time, &quit),
         _ => idle(&keypad, &events, time, &quit),
     }
@@ -127,6 +130,64 @@ fn demo(
     });
     println!("{:?}", s.stats());
     s.set_brightness(100);
+    clear(s)
+}
+
+fn gestures(
+    s: &dyn Surface,
+    events: &Receiver<Event>,
+    time: Duration,
+    quit: &AtomicBool,
+) -> anyhow::Result<()> {
+    let grey = plain(s, [45, 48, 56])?;
+    s.info()
+        .screens()
+        .try_for_each(|(id, _)| s.show(id, grey.clone()))?;
+    let (tap, double, long) = (
+        plain(s, [40, 110, 240])?,
+        plain(s, [40, 200, 90])?,
+        plain(s, [150, 70, 230])?,
+    );
+    let wanted = Wanted {
+        double_tap: true,
+        long_press: true,
+    };
+    let mut gestures = Gestures::default();
+    let mut last: std::collections::BTreeMap<u8, Instant> = Default::default();
+    let until = Instant::now() + time;
+    while Instant::now() < until && !quit.load(Ordering::Relaxed) {
+        let tick = Instant::now() + Duration::from_millis(200);
+        let next = gestures.next_deadline().map_or(tick, |d| d.min(tick));
+        let event = events.recv_timeout(next.saturating_duration_since(Instant::now()));
+        let now = Instant::now();
+        let mut done = gestures.expired(now);
+        match event {
+            Ok(Event::Down(id)) => {
+                let gap = last.insert(id, now).map(|t| (now - t).as_millis());
+                log::info!("key {id} down, {gap:?} ms after the last change");
+                done.extend(gestures.down(id, wanted, now).map(|g| (id, g)));
+            }
+            Ok(Event::Up(id)) => {
+                let held = last.insert(id, now).map(|t| (now - t).as_millis());
+                log::info!("key {id} up, down for {held:?} ms");
+                done.extend(gestures.up(id, now).map(|g| (id, g)));
+            }
+            Ok(Event::Disconnected) => gestures.clear(),
+            Ok(Event::Connected) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+        for (id, gesture) in done {
+            log::info!("KEY {id}: {gesture:?}");
+            if s.info().screen(id).is_some() {
+                let picture = match gesture {
+                    Gesture::Tap => &tap,
+                    Gesture::DoubleTap => &double,
+                    Gesture::LongPress => &long,
+                };
+                s.show(id, picture.clone())?;
+            }
+        }
+    }
     clear(s)
 }
 

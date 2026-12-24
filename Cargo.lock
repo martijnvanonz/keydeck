@@ -298,6 +298,7 @@ dependencies = [
  "ctrlc",
  "env_logger",
  "keydeck-device",
+ "keydeck-engine",
  "keydeck-platform",
  "libc",
  "log",
@@ -312,6 +313,13 @@ dependencies = [
  "image",
  "jpeg-encoder",
  "log",
+]
+
+[[package]]
+name = "keydeck-engine"
+version = "0.1.0"
+dependencies = [
+ "keydeck-device",
 ]
 
 [[package]]

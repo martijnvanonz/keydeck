@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 keydeck-device = { path = "crates/device" }
+keydeck-engine = { path = "crates/engine" }
 keydeck-platform = { path = "crates/platform" }
 anyhow = "1"
 log = "0.4"
