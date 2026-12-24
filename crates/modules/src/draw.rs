@@ -1,4 +1,4 @@
-//! The look that all keys share: fine lines on dark metal.
+//! The look that all keys share: fine lines on black.
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use image::imageops::FilterType;
@@ -40,24 +40,15 @@ impl Paint {
     }
 }
 
-/// Content on a face of dark metal, with a fine light on its edge. `down` is for a key that is
-/// down.
+/// Content on black, without a tile: the key itself is the frame. It gets smaller while the key
+/// is down.
 pub fn key(content: &str, down: bool) -> Source {
-    let (top, bottom, small) = if down {
-        (
-            "#121317",
-            "#1a1c21",
-            "transform='translate(4.6 4.6) scale(0.92)'",
-        )
+    let small = if down {
+        "transform='translate(5.8 5.8) scale(0.9)' opacity='0.65'"
     } else {
-        ("#1d1f25", "#0c0d10", "")
+        ""
     };
-    Source::svg(format!(
-        "{START}<defs><linearGradient id='face' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bottom}'/></linearGradient>\
-         <linearGradient id='edge' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fff' stop-opacity='0.16'/><stop offset='0.5' stop-color='#fff' stop-opacity='0.03'/></linearGradient></defs>\
-         <rect width='116' height='116' fill='url(#face)'/><rect x='1' y='1' width='114' height='114' rx='12' fill='none' stroke='url(#edge)' stroke-width='1.5'/>\
-         <g {small}>{content}</g></svg>"
-    ))
+    Source::svg(format!("{START}<g {small}>{content}</g></svg>"))
 }
 
 /// Text at the bottom of the key. A long text gets smaller letters.
