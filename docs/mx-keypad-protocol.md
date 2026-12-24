@@ -23,7 +23,9 @@ first list, long messages the second list. The display (`0x19a1`) is only in the
 | `0x0008` keep alive | 4 | short | function 1, time in ms, 500 to 10000 |
 
 **Keep alive.** After the time ends, the keypad sends an event and the display state goes from `0xa0`
-to `0xa1`. What the screen shows in `0xa1` is not checked yet.
+to `0xa1`. After power on, the keypad starts in
+another state, and goes to `0xa0` after the first keep alive. Pictures that came before that event were not visible,
+so send them again after it.
 
 **Pictures** (function 2 of the display). Packet header byte: `0x20 | first << 7 | last << 6 | number`.
 The data of all packets together:
