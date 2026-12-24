@@ -14,7 +14,7 @@ use keydeck_platform::logi::LogiPause;
 
 const USAGE: &str = "\
 keydeck demo  [seconds]    colours on all keys; a push makes a key white
-keydeck gestures [seconds] tap = blue, double tap = green, long press = purple
+keydeck gestures [seconds] tap = blue, double = green, triple = orange, long = purple
 keydeck speed [seconds]    measures how many pictures the keypad shows
 keydeck idle  [seconds]    shows still pictures and measures the processor time
 keydeck fake  <file.png>   draws the demo without a keypad
@@ -143,13 +143,14 @@ fn gestures(
     s.info()
         .screens()
         .try_for_each(|(id, _)| s.show(id, grey.clone()))?;
-    let (tap, double, long) = (
+    let (tap, double, triple, long) = (
         plain(s, [40, 110, 240])?,
         plain(s, [40, 200, 90])?,
+        plain(s, [240, 130, 20])?,
         plain(s, [150, 70, 230])?,
     );
     let wanted = Wanted {
-        double_tap: true,
+        taps: 3,
         long_press: true,
     };
     let mut gestures = Gestures::default();
@@ -182,6 +183,7 @@ fn gestures(
                 let picture = match gesture {
                     Gesture::Tap => &tap,
                     Gesture::DoubleTap => &double,
+                    Gesture::TripleTap => &triple,
                     Gesture::LongPress => &long,
                 };
                 s.show(id, picture.clone())?;

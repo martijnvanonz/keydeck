@@ -8,7 +8,7 @@ Step 1 is ready: the driver, a keypad without hardware for tests, and test comma
 ```sh
 cargo build --release
 ./target/release/keydeck demo 60          # colours; a push makes a key white; page buttons: dark / bright
-./target/release/keydeck gestures 60      # tap = blue, double tap = green, long press = purple
+./target/release/keydeck gestures 60      # tap = blue, double = green, triple = orange, long = purple
 ./target/release/keydeck speed 20         # measures the keypad
 ./target/release/keydeck idle 30          # processor time with still pictures
 ./target/release/keydeck fake out.png     # the demo without a keypad

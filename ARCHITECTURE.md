@@ -17,7 +17,7 @@ tells the engine "calm on" or "calm off" with a message.
 | `crates/device` | ready (step 1), tested on the keypad |
 | `crates/platform` | Logi pause only |
 | `crates/cli` | test commands only |
-| `crates/engine` | gestures only (tap, double tap, long press) |
+| `crates/engine` | gestures only (one to three taps, long press) |
 | `render`, `modules` | step 2 and later |
 
 ## Rules
@@ -43,7 +43,7 @@ Engine to module:
 | `Appeared` | instance, key type, settings, key size |
 | `Disappeared` | instance |
 | `Down`, `Up` | instance |
-| `Gesture` | instance, and `Tap`, `DoubleTap` or `LongPress` |
+| `Gesture` | instance, and `Tap`, `DoubleTap`, `TripleTap` or `LongPress` |
 
 Module to engine:
 
@@ -51,8 +51,8 @@ Module to engine:
 |---|---|
 | `SetPicture` | instance, and one of: SVG, image, or frames with a time for each frame |
 
-A key has up to three actions: tap, double tap and long press. The settings say which ones a key has.
-A tap acts at once on release, but on a key with a double tap it first waits 250 ms.
+A key has up to four actions: tap, double tap, triple tap and long press. The settings say which ones
+a key has. The highest number of taps acts at once on release. A lower number first waits 250 ms.
 
 ## Limits of the keypad that the design must respect
 

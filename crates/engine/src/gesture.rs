@@ -1,4 +1,4 @@
-//! Makes taps, double taps and long presses from the down and up events of the keys.
+//! Makes taps (one, two or three) and long presses from the down and up events of the keys.
 //!
 //! It has no clock of its own: the caller gives the time. So tests need no waiting.
 
@@ -9,21 +9,33 @@ use keydeck_device::ButtonId;
 
 /// A key that is down this long is a long press. It is reported while the key is still down.
 pub const LONG_PRESS: Duration = Duration::from_millis(500);
-/// The second push must start this soon after the first one ended.
-pub const DOUBLE_TAP: Duration = Duration::from_millis(250);
+/// The next push of a double or triple tap must start this soon after the one before ended.
+pub const TAP_GAP: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gesture {
     Tap,
     DoubleTap,
+    TripleTap,
     LongPress,
 }
 
-/// The gestures that have an action on a key. A key without a double tap reports a tap at once
-/// on release. With a double tap, a single tap must first wait for `DOUBLE_TAP`.
+impl Gesture {
+    fn taps(count: u8) -> Self {
+        match count {
+            0 | 1 => Self::Tap,
+            2 => Self::DoubleTap,
+            _ => Self::TripleTap,
+        }
+    }
+}
+
+/// The gestures that have an action on a key. The highest number of taps is reported at once on
+/// release. A lower number must first wait for `TAP_GAP`, because one more tap can come.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Wanted {
-    pub double_tap: bool,
+    /// The highest number of taps with an action: 1 to 3. 0 is the same as 1.
+    pub taps: u8,
     pub long_press: bool,
 }
 
@@ -31,14 +43,13 @@ pub struct Wanted {
 enum State {
     Down {
         since: Instant,
-        second: bool,
+        /// Includes this push.
+        count: u8,
     },
     /// The long press is reported; the release does nothing.
     Held,
-    /// One tap is done; maybe a second one comes.
-    Waiting {
-        since: Instant,
-    },
+    /// `count` taps are done; maybe one more comes.
+    Waiting { since: Instant, count: u8 },
 }
 
 #[derive(Debug, Default)]
@@ -49,37 +60,34 @@ pub struct Gestures {
 impl Gestures {
     pub fn down(&mut self, key: ButtonId, wanted: Wanted, now: Instant) -> Option<Gesture> {
         let mut late = None;
-        let second = match self.keys.get(&key) {
-            Some((State::Waiting { since }, _)) if now - *since <= DOUBLE_TAP => true,
+        let count = match self.keys.get(&key) {
+            Some((State::Waiting { since, count }, _)) if now - *since <= TAP_GAP => count + 1,
             // The time was over, but `expired` was not called yet.
-            Some((State::Waiting { .. }, _)) => {
-                late = Some(Gesture::Tap);
-                false
+            Some((State::Waiting { count, .. }, _)) => {
+                late = Some(Gesture::taps(*count));
+                1
             }
-            _ => false,
+            _ => 1,
         };
         self.keys
-            .insert(key, (State::Down { since: now, second }, wanted));
+            .insert(key, (State::Down { since: now, count }, wanted));
         late
     }
 
     pub fn up(&mut self, key: ButtonId, now: Instant) -> Option<Gesture> {
         let (state, wanted) = self.keys.remove(&key)?;
-        let State::Down { since, second } = state else {
+        let State::Down { since, count } = state else {
             return None;
         };
         if wanted.long_press && now - since >= LONG_PRESS {
             return Some(Gesture::LongPress);
         }
-        if second {
-            return Some(Gesture::DoubleTap);
-        }
-        if wanted.double_tap {
+        if count < wanted.taps {
             self.keys
-                .insert(key, (State::Waiting { since: now }, wanted));
+                .insert(key, (State::Waiting { since: now, count }, wanted));
             return None;
         }
-        Some(Gesture::Tap)
+        Some(Gesture::taps(count))
     }
 
     /// When the caller must call `expired`. None when no key waits, so an idle program can sleep.
@@ -98,12 +106,12 @@ impl Gestures {
         due.into_iter()
             .filter_map(|id| {
                 let (state, _) = self.keys.get_mut(&id)?;
-                if matches!(state, State::Down { .. }) {
-                    *state = State::Held;
-                    return Some((id, Gesture::LongPress));
+                if let State::Waiting { count, .. } = *state {
+                    self.keys.remove(&id);
+                    return Some((id, Gesture::taps(count)));
                 }
-                self.keys.remove(&id);
-                Some((id, Gesture::Tap))
+                *state = State::Held;
+                Some((id, Gesture::LongPress))
             })
             .collect()
     }
@@ -117,7 +125,7 @@ impl Gestures {
 fn deadline((state, wanted): &(State, Wanted)) -> Option<Instant> {
     match state {
         State::Down { since, .. } if wanted.long_press => Some(*since + LONG_PRESS),
-        State::Waiting { since } => Some(*since + DOUBLE_TAP),
+        State::Waiting { since, .. } => Some(*since + TAP_GAP),
         _ => None,
     }
 }
@@ -127,7 +135,7 @@ mod tests {
     use super::*;
 
     const ALL: Wanted = Wanted {
-        double_tap: true,
+        taps: 2,
         long_press: true,
     };
 
@@ -155,6 +163,24 @@ mod tests {
         g.up(0, t + ms(80));
         assert_eq!(g.down(0, ALL, t + ms(200)), None);
         assert_eq!(g.up(0, t + ms(280)), Some(Gesture::DoubleTap));
+        assert_eq!(g.next_deadline(), None);
+    }
+
+    #[test]
+    fn a_triple_tap_makes_a_double_tap_wait() {
+        let wanted = Wanted { taps: 3, ..ALL };
+        let (mut g, t) = (Gestures::default(), Instant::now());
+        g.down(0, wanted, t);
+        assert_eq!(g.up(0, t + ms(80)), None);
+        g.down(0, wanted, t + ms(200));
+        assert_eq!(g.up(0, t + ms(280)), None);
+        assert_eq!(g.expired(t + ms(530)), [(0, Gesture::DoubleTap)]);
+
+        for n in 0..3 {
+            g.down(0, wanted, t + ms(1000 + n * 200));
+            let done = g.up(0, t + ms(1080 + n * 200));
+            assert_eq!(done, (n == 2).then_some(Gesture::TripleTap));
+        }
         assert_eq!(g.next_deadline(), None);
     }
 
