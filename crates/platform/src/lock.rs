@@ -4,7 +4,7 @@ use std::fs::File;
 use std::os::fd::AsRawFd;
 
 /// The lock is free again when this value is dropped, or when the program ends in any way.
-pub struct Lock(#[allow(dead_code)] File);
+pub struct Lock(File);
 
 impl Lock {
     /// None when another keydeck has it.
@@ -26,6 +26,14 @@ impl Lock {
             e if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
             e => Err(e),
         }
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // To close the file is not enough: a program that starts at this moment still has it open.
+        // SAFETY: the file is open.
+        unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
     }
 }
 
