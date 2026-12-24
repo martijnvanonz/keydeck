@@ -4,7 +4,7 @@
 //!
 //! Without a login at GitHub the first key starts it, and shows the code to type.
 //!
-//! Settings: `login = "keydeck"` uses the login of keydeck also when `gh` has one. `owners`, the users and organisations that count, and `@me`. It is enough on one key.
+//! Settings: `owners`, the users and organisations that count, and `@me`. It is enough on one key.
 //! The look of a project comes from the projects file, as on the Claude keys.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 use keydeck_engine::gesture::Gesture;
 use keydeck_engine::message::{FromModule, Instance, ToModule};
 use keydeck_engine::{Outbox, StartModule};
-use keydeck_platform::github::Way;
 use keydeck_platform::github::{self, Repo};
 use keydeck_platform::github_login::{Login, INSTALL};
 use keydeck_platform::open;
@@ -34,7 +33,7 @@ pub const START: StartModule = StartModule {
 
 const DAYS: u64 = 14;
 /// How old the answer of GitHub can be while a key is on the screen, and while none is.
-const EACH: Duration = Duration::from_secs(5 * 60);
+const EACH: Duration = Duration::from_secs(60);
 const EACH_HIDDEN: Duration = Duration::from_secs(15 * 60);
 
 /// What the first key shows in place of a project.
@@ -82,7 +81,6 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
         mail: mail.clone(),
         state: State::Ready,
         logging_in: false,
-        way: Way::Any,
         file: home.join("Library/Caches/keydeck/github.json"),
         projects: Projects::new(home),
         keys: BTreeMap::new(),
@@ -127,9 +125,9 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
                 waiting = true;
                 let mail = mail.clone();
                 let owners: Vec<String> = keys.owners.iter().cloned().collect();
-                let (known, way) = (known.clone(), keys.way);
+                let known = known.clone();
                 std::thread::spawn(move || {
-                    let found = github::projects(way, &owners, &github::days_ago(DAYS), &known);
+                    let found = github::projects(&owners, &github::days_ago(DAYS), &known);
                     mail.send(Mail::Found(found))
                 });
             }
@@ -144,7 +142,6 @@ struct Keys {
     state: State,
     /// The user logs in now. An answer to an older question must not remove the code.
     logging_in: bool,
-    way: Way,
     projects: Projects,
     /// All keys, and if they are down.
     keys: BTreeMap<Instance, bool>,
@@ -165,9 +162,6 @@ impl Keys {
                 let owners = settings.get("owners").and_then(Value::as_array);
                 let owners = owners.into_iter().flatten().filter_map(Value::as_str);
                 self.owners.extend(owners.map(String::from));
-                if settings.get("login").and_then(Value::as_str) == Some("keydeck") {
-                    self.way = Way::Own;
-                }
                 self.keys.insert(instance, false);
                 self.show(instance);
             }
@@ -439,7 +433,6 @@ mod tests {
             mail: channel().0,
             state: State::Ready,
             logging_in: false,
-            way: Way::Own,
             file: folder.join("github.json"),
             projects: Projects::new(folder.clone()),
             keys: BTreeMap::from([(Instance(1), false)]),

@@ -49,8 +49,8 @@ A like only goes through the web interface of Spotify, which needs a registratio
 
 ## Your GitHub projects
 
-`github.pulls` shows the projects where you work now, and a push opens the pull requests. If the program `gh` has a login,
-keydeck uses that. If not, push the first key: it shows a code, and your browser opens a page of GitHub where you type it.
+`github.pulls` shows the projects where you work now, and a push opens the pull requests. Push the first key
+to log in: it shows a code, and your browser opens a page of GitHub where you type it.
 Then you choose the accounts and projects that keydeck can read. It can never change anything there. An organisation can
 ask its owner to agree first. The login stays on your Mac, in `~/.config/keydeck/github-login`.
 

@@ -1,4 +1,4 @@
-//! The login of keydeck at GitHub, for people without the program `gh`.
+//! The login of keydeck at GitHub.
 //!
 //! It is a GitHub App that can only read. The user types a short code on a page of GitHub (the
 //! device flow, which needs no secret). It only sees the private projects of accounts where the

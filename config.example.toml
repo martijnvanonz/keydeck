@@ -14,9 +14,8 @@
 #   media.brightness_down, media.brightness_up
 #               the name after the dot is also an action for a gesture
 # github.pulls  the project of your last commit on GitHub, then the projects with the most days of
-#               work in two weeks; a tap opens the pull requests; uses the program gh, or else its own login
-#               settings: owners, for example ["@me", "my-company"]; it is enough on one key;
-#               login = "keydeck" uses the login of keydeck also when gh has one
+#               work in two weeks; a tap opens the pull requests; the first key starts the login
+#               settings: owners, for example ["@me", "my-company"]; it is enough on one key
 #   launcher.open
 #               settings: open (the name of an app, a file or a web page), label, icon (SVG, PNG or JPEG file;
 #               an SVG with currentColor gets the look of the other keys), zoom (makes an app icon larger)

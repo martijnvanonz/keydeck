@@ -1,11 +1,9 @@
-//! The GitHub projects where the user works, through the program `gh` when it has a login, or
-//! else with the login of keydeck.
+//! The GitHub projects where the user works, with the login of keydeck.
 //!
 //! One question gives the list of projects. Only a project with something new gets a second
 //! question, because GitHub refuses many large questions.
 
 use std::collections::BTreeSet;
-use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -14,8 +12,6 @@ use serde_json::Value;
 use crate::github_login::Login;
 use crate::web::{other, short, Error};
 
-/// A program that starts at login does not know the folders of the shell.
-const PLACES: [&str; 2] = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"];
 /// The user, as an owner in the settings.
 const ME: &str = "@me";
 const LIST: &str = "query { viewer { id login repositories(
@@ -52,14 +48,9 @@ pub struct Repo {
 
 /// The projects with a push after the day `since`. `owners` are names of users and organisations,
 /// and `@me`; none means all. `known` is the last answer. It takes some seconds.
-pub fn projects(
-    way: Way,
-    owners: &[String],
-    since: &str,
-    known: &[Repo],
-) -> Result<Vec<Repo>, Error> {
-    let ask = asker(way);
-    let answer = ask(LIST, &[])?;
+pub fn projects(owners: &[String], since: &str, known: &[Repo]) -> Result<Vec<Repo>, Error> {
+    let github = Login::new();
+    let answer = github.graphql(LIST, &[])?;
     let viewer = &answer["data"]["viewer"];
     let (Some(id), Some(login)) = (viewer["id"].as_str(), viewer["login"].as_str()) else {
         return Err(other(format!(
@@ -84,7 +75,7 @@ pub fn projects(
         });
         repo.open = open;
         if repo.pushed != pushed {
-            match work(&ask, name, id, login, since) {
+            match work(&github, name, id, login, since) {
                 Ok(times) => {
                     repo.pushed = pushed.into();
                     repo.add(times);
@@ -122,12 +113,18 @@ fn is_wanted(repo: &str, owners: &[String], login: &str) -> bool {
 }
 
 /// The times of the commits of the user.
-fn work(ask: &Ask, repo: &str, id: &str, login: &str, since: &str) -> Result<Vec<String>, Error> {
+fn work(
+    github: &Login,
+    repo: &str,
+    id: &str,
+    login: &str,
+    since: &str,
+) -> Result<Vec<String>, Error> {
     let (owner, name) = repo
         .split_once('/')
         .ok_or_else(|| other("a project without an owner"))?;
     let since_time = format!("{since}T00:00:00Z");
-    let answer = ask(
+    let answer = github.graphql(
         WORK,
         &[
             ("owner", owner),
@@ -165,49 +162,6 @@ fn items(list: &Value) -> &[Value] {
 
 fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
-}
-
-/// Which login is used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Way {
-    /// `gh`, or else the one of keydeck.
-    Any,
-    /// The one of keydeck.
-    Own,
-}
-
-type Ask = Box<dyn Fn(&str, &[(&str, &str)]) -> Result<Value, Error>>;
-
-fn asker(way: Way) -> Ask {
-    if let Some(gh) = (way == Way::Any).then(gh_with_login).flatten() {
-        return Box::new(move |query, values| ask_gh(gh, query, values));
-    }
-    let login = Login::new();
-    Box::new(move |query, values| login.graphql(query, values))
-}
-
-fn gh_with_login() -> Option<&'static str> {
-    let gh = PLACES.iter().find(|p| std::path::Path::new(p).exists())?;
-    let login = Command::new(gh)
-        .args(["auth", "token"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    login.is_ok_and(|s| s.success()).then_some(*gh)
-}
-
-fn ask_gh(gh: &str, query: &str, values: &[(&str, &str)]) -> Result<Value, Error> {
-    let mut command = Command::new(gh);
-    command.args(["api", "graphql", "-f", &format!("query={query}")]);
-    for (name, value) in values {
-        command.args(["-f", &format!("{name}={value}")]);
-    }
-    let out = command.stdin(Stdio::null()).output().map_err(other)?;
-    if !out.status.success() {
-        return Err(other(short(&String::from_utf8_lossy(&out.stderr))));
-    }
-    serde_json::from_slice(&out.stdout).map_err(other)
 }
 
 /// The date of so many days ago, as `2026-12-24`.
