@@ -60,7 +60,7 @@ fn main() -> anyhow::Result<()> {
     }
     if command == "run" || command == "app" {
         let path = settings_path(args.get(1))?;
-        // None: the load of the Mac decides.
+        // None: the settings file decides.
         let calm = if has("--calm") {
             Some(true)
         } else {
@@ -154,7 +154,7 @@ const LOAD_EACH: Duration = Duration::from_secs(5);
 struct Options {
     access: Access,
     keep_logi: bool,
-    /// None: the load of the Mac decides.
+    /// None: the settings file decides.
     calm: Option<bool>,
 }
 
@@ -250,6 +250,7 @@ fn run(
     let _pause = (!options.keep_logi).then(LogiPause::start).transpose()?;
     loop {
         let (config, modules) = loaded;
+        let watch_load = options.calm.is_none() && config.calm_when_busy;
         let keypad = MxKeypad::start(options.access)?;
         let engine = keydeck_engine::start(Box::new(keypad), config, modules)?;
         let mut switch = CalmSwitch::default();
@@ -261,7 +262,7 @@ fn run(
             say("The media keys need the Accessibility permission".into());
         }
         let next = loop {
-            let load_now = keydeck_platform::load::per_core().filter(|_| options.calm.is_none());
+            let load_now = keydeck_platform::load::per_core().filter(|_| watch_load);
             if let Some(on) = load_now.and_then(|load| switch.update(load)) {
                 log::info!("calm mode {}", if on { "on" } else { "off" });
                 engine.set_calm(on);

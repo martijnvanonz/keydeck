@@ -16,6 +16,8 @@ use crate::gesture::{Gesture, Wanted};
 pub struct Config {
     /// At least one.
     pub pages: Vec<Page>,
+    /// Shows still pictures while the Mac is very busy.
+    pub calm_when_busy: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +71,8 @@ impl Actions {
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     #[serde(default)]
+    calm_when_busy: bool,
+    #[serde(default)]
     pages: Vec<RawPage>,
 }
 
@@ -112,7 +116,10 @@ impl Config {
             .into_iter()
             .map(|page| read_page(page, text, types, keys))
             .collect::<anyhow::Result<_>>()?;
-        Ok(Self { pages })
+        Ok(Self {
+            pages,
+            calm_when_busy: raw.calm_when_busy,
+        })
     }
 }
 
@@ -169,6 +176,14 @@ fn line(text: &str, span: Range<usize>) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn animations_go_on_unless_the_settings_say_calm() {
+        let page = "[[pages]]\nname = \"a\"\n";
+        let calm = |text: &str| Config::parse(text, &[], 9).unwrap().calm_when_busy;
+        assert!(!calm(page));
+        assert!(calm(&format!("calm_when_busy = true\n{page}")));
+    }
     use serde_json::json;
 
     fn parse(text: &str) -> anyhow::Result<Config> {

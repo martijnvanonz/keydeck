@@ -1,5 +1,5 @@
 # The settings of keydeck. Copy this file to ~/.config/keydeck/config.toml.
-# After a change, start keydeck again.
+# After a change, choose "Load the settings again" in the menu bar.
 #
 # Each [[pages]] is a page. The page buttons go to the page before and after.
 # Each [[pages.keys]] is a key on that page:
@@ -22,6 +22,9 @@
 #               a Claude Code session in iTerm2: the first of these keys shows the first session, and so on
 #   claude.new  a list of projects; a tap on one starts Claude Code in a new iTerm2 window
 #               names, colours and icons: projects.json in this folder, see README.md
+
+# With this line, all animations stop while the Mac is very busy. Put it above the first [[pages]].
+# calm_when_busy = true
 
 [[pages]]
 name = "music"
