@@ -1,0 +1,39 @@
+# The settings of keydeck. Copy this file to ~/.config/keydeck/config.toml.
+# After a change, start keydeck again.
+#
+# Each [[pages]] is a page. The page buttons go to the page before and after.
+# Each [[pages.keys]] is a key on that page:
+#   key         1 to 9, from the top left to the bottom right
+#   type        what the key is, as "module.type"
+#   settings    extra settings of that type
+#   tap, double_tap, triple_tap, long_press
+#               the action of each gesture. Without double_tap and triple_tap, a tap acts at once.
+
+[[pages]]
+name = "test"
+
+[[pages.keys]]
+key = 1
+type = "test.counter"
+
+[[pages.keys]]
+key = 2
+type = "test.counter"
+settings = { colour = "#2f9e5b" }
+tap = "one"
+double_tap = "two"
+triple_tap = "three"
+long_press = "long"
+
+[[pages.keys]]
+key = 5
+type = "test.light"
+settings = { colour = "#b9543f" }
+
+[[pages]]
+name = "test 2"
+
+[[pages.keys]]
+key = 9
+type = "test.counter"
+settings = { colour = "#8250dc" }

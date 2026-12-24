@@ -1,0 +1,12 @@
+[package]
+name = "keydeck-modules"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+keydeck-engine.workspace = true
+keydeck-render.workspace = true
+
+[dev-dependencies]
+keydeck-device.workspace = true

@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 keydeck-device.workspace = true
 keydeck-engine.workspace = true
+keydeck-modules.workspace = true
 keydeck-platform.workspace = true
 anyhow.workspace = true
 log.workspace = true

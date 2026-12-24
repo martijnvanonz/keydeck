@@ -1,7 +1,8 @@
-//! `keydeck`: for now only commands to test the keypad.
+//! `keydeck`: the program for the keypad, and commands to test the keypad.
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,9 +11,13 @@ use keydeck_device::fake::FakeSurface;
 use keydeck_device::mx_keypad::{Access, MxKeypad};
 use keydeck_device::{Event, Picture, Surface};
 use keydeck_engine::gesture::{Gesture, Gestures, Wanted};
+use keydeck_engine::Config;
+use keydeck_platform::load::CalmSwitch;
 use keydeck_platform::logi::LogiPause;
 
 const USAGE: &str = "\
+keydeck run   [settings]   the real program; settings: ~/.config/keydeck/config.toml
+
 keydeck demo  [seconds]    colours on all keys; a push makes a key white
 keydeck gestures [seconds] tap = blue, double = green, triple = orange, long = purple
 keydeck speed [seconds]    measures how many pictures the keypad shows
@@ -33,11 +38,20 @@ fn main() -> anyhow::Result<()> {
     {
         anyhow::bail!("unknown option {bad}\n\n{USAGE}");
     }
+    let has = |name: &str| options.iter().any(|o| o == name);
     if command == "fake" {
         let path = args.get(1).context(USAGE)?;
         let (surface, handle) = FakeSurface::mx_keypad();
         rainbow(&surface)?;
         return handle.save_png(path);
+    }
+    if command == "run" {
+        let path = match args.get(1) {
+            Some(path) => PathBuf::from(path),
+            None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?)
+                .join(".config/keydeck/config.toml"),
+        };
+        return run(&path, has("--exclusive"), has("--keep-logi"));
     }
     if !["demo", "gestures", "speed", "idle"].contains(&command) {
         println!("{USAGE}");
@@ -53,7 +67,6 @@ fn main() -> anyhow::Result<()> {
     let flag = quit.clone();
     ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed))?;
 
-    let has = |name: &str| options.iter().any(|o| o == name);
     // Dropped last, so that the Logi service starts after our program released the keypad.
     let _pause = if has("--keep-logi") {
         None
@@ -74,6 +87,41 @@ fn main() -> anyhow::Result<()> {
         "speed" => speed(&keypad, &events, time, &quit),
         _ => idle(&keypad, &events, time, &quit),
     }
+}
+
+/// How often the load of the Mac is read, for calm mode.
+const LOAD_EACH: Duration = Duration::from_secs(5);
+
+fn run(path: &Path, exclusive: bool, keep_logi: bool) -> anyhow::Result<()> {
+    let modules = keydeck_modules::all();
+    let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
+    let info = keydeck_device::mx_keypad::info();
+    // Before anything touches the keypad: a wrong file must not stop the Logi service.
+    let config = Config::load(path, &types, info.screens().count() as u8)?;
+
+    let (quit_tx, quit) = channel();
+    ctrlc::set_handler(move || {
+        let _ = quit_tx.send(());
+    })?;
+    // Dropped last, so that the Logi service starts after our program released the keypad.
+    let _pause = (!keep_logi).then(LogiPause::start).transpose()?;
+    let keypad = MxKeypad::start(if exclusive {
+        Access::Exclusive
+    } else {
+        Access::Shared
+    })?;
+    let engine = keydeck_engine::start(Box::new(keypad), config, modules)?;
+    let mut calm = CalmSwitch::default();
+    loop {
+        if let Some(on) = keydeck_platform::load::per_core().and_then(|load| calm.update(load)) {
+            log::info!("calm mode {}", if on { "on" } else { "off" });
+            engine.set_calm(on);
+        }
+        if quit.recv_timeout(LOAD_EACH) != Err(RecvTimeoutError::Timeout) || engine.stopped() {
+            break;
+        }
+    }
+    engine.stop()
 }
 
 fn wait_until_ready(events: &Receiver<Event>) -> anyhow::Result<()> {
