@@ -77,3 +77,27 @@ fn the_example_settings_are_correct() {
     let text = include_str!("../../../config.example.toml");
     assert_eq!(Config::parse(text, &types, 9).unwrap().pages.len(), 3);
 }
+
+/// With the real iTerm and the real projects file. It opens no window. Look at the pictures in
+/// `target/tmp`: `cargo test -p keydeck-modules -- --ignored`
+#[test]
+#[ignore = "needs iTerm and a projects file"]
+fn the_project_list_opens_and_closes() {
+    let text = "[[pages]]\n[[pages.keys]]\nkey = 1\ntype = \"claude.session\"\n[[pages.keys]]\nkey = 9\ntype = \"claude.new\"";
+    let (surface, keypad) = FakeSurface::mx_keypad();
+    let config = Config::parse(text, &["claude.session", "claude.new"], 9).unwrap();
+    let engine = keydeck_engine::start(Box::new(surface), config, keydeck_modules::all()).unwrap();
+    let step = |name: &str, button: Option<u8>| {
+        if let Some(button) = button {
+            keypad.push(button);
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+        let path = format!("{}/{name}.png", env!("CARGO_TARGET_TMPDIR"));
+        keypad.save_png(path).unwrap();
+    };
+    step("claude-1-page", None);
+    step("claude-2-list", Some(8));
+    step("claude-3-more", Some(7));
+    step("claude-4-back", Some(8));
+    engine.stop().unwrap();
+}

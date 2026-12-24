@@ -167,6 +167,11 @@ fn run(path: &Path, exclusive: bool, keep_logi: bool, calm: Option<bool>) -> any
             break;
         }
     }
+    log::info!(
+        "processor time: {:.1} s, and {:.1} s for the programs it started",
+        cpu_time(),
+        cpu_time_of(libc::RUSAGE_CHILDREN)
+    );
     engine.stop()
 }
 
@@ -417,8 +422,12 @@ fn draw(s: &dyn Surface, pixel: impl Fn(usize, usize) -> [u8; 3]) -> anyhow::Res
 
 /// The processor time that this program used until now, in seconds.
 fn cpu_time() -> f64 {
+    cpu_time_of(libc::RUSAGE_SELF)
+}
+
+fn cpu_time_of(who: libc::c_int) -> f64 {
     let mut u: libc::rusage = unsafe { std::mem::zeroed() };
-    unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
+    unsafe { libc::getrusage(who, &mut u) };
     let s = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
     s(u.ru_utime) + s(u.ru_stime)
 }

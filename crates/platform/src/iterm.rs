@@ -142,14 +142,14 @@ mod tests {
     #[test]
     fn reads_only_the_sessions_with_claude() {
         let json = r#"[
-            {"id": "A", "name": "One", "window_id": "w", "formatted": "working\t\/Users\/me\/app"},
-            {"id": "B", "name": "Shell", "formatted": "\t\/Users\/me"}
+            {"id": "A", "name": "One", "window_id": "w", "formatted": "working\t\/code\/app"},
+            {"id": "B", "name": "Shell", "formatted": "\t\/code"}
         ]"#;
         let sessions = read_sessions(json).unwrap();
         assert_eq!(sessions.len(), 1);
         assert_eq!(
             (&*sessions[0].path, &*sessions[0].status),
-            ("/Users/me/app", "working")
+            ("/code/app", "working")
         );
         assert_eq!(read_sessions("no json"), None);
     }
