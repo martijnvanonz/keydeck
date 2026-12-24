@@ -107,6 +107,20 @@ impl Projects {
         }
     }
 
+    /// `repo` is as `owner/name` on GitHub. The folder of a project knows where it comes from.
+    pub fn look_of_repo(&mut self, repo: &str) -> Look {
+        let from_here = |p: &&Project| {
+            let config = self.expand(&p.path).join(".git/config");
+            let text = std::fs::read_to_string(config).unwrap_or_default();
+            text.lines().any(|line| is_repo(line, repo))
+        };
+        let folder = self.projects.iter().find(from_here).map(|p| p.path.clone());
+        match folder {
+            Some(path) => self.look(&self.expand(&path).to_string_lossy()),
+            None => self.look(&format!("/{}", repo.rsplit('/').next().unwrap_or(repo))),
+        }
+    }
+
     /// The folders for the plus key: first those of the projects file, then those where Claude
     /// Code ran last.
     pub fn folders(&self) -> Vec<String> {
@@ -168,6 +182,22 @@ impl Projects {
     }
 }
 
+/// True for a line as `url = git@github.com:owner/name.git`.
+fn is_repo(line: &str, repo: &str) -> bool {
+    let Some(url) = line.trim().strip_prefix("url = ") else {
+        return false;
+    };
+    let url = url.trim_end_matches('/').trim_end_matches(".git");
+    let mut parts = url.rsplit(['/', ':']);
+    let (name, owner) = (parts.next(), parts.next());
+    let Some((repo_owner, repo_name)) = repo.split_once('/') else {
+        return false;
+    };
+    url.contains("github.com")
+        && name.is_some_and(|n| n.eq_ignore_ascii_case(repo_name))
+        && owner.is_some_and(|o| o.eq_ignore_ascii_case(repo_owner))
+}
+
 /// Two letters: "my-app" gives MA, "website" gives WE.
 fn letters(name: &str) -> String {
     let parts: Vec<&str> = name
@@ -220,6 +250,19 @@ mod tests {
         std::fs::create_dir_all(home.join(".config/logi-desk")).unwrap();
         std::fs::write(home.join(".config/logi-desk/projects.json"), file).unwrap();
         home
+    }
+
+    #[test]
+    fn a_folder_knows_its_repo() {
+        for url in [
+            "\turl = git@github.com:Me/App.git",
+            "\turl = https://github.com/me/app",
+        ] {
+            assert!(is_repo(url, "me/app"), "{url}");
+        }
+        assert!(!is_repo("\turl = git@github.com:you/app.git", "me/app"));
+        assert!(!is_repo("\turl = git@example.com:me/app.git", "me/app"));
+        assert!(!is_repo("[remote \"origin\"]", "me/app"));
     }
 
     #[test]

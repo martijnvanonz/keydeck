@@ -15,6 +15,13 @@ pub struct Instance(pub u32);
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "message", rename_all = "snake_case")]
 pub enum ToModule {
+    /// Comes one time for each key of the settings, before the first page appears. The module can
+    /// send a picture already, so that the page of the key is ready when it opens.
+    Exists {
+        instance: Instance,
+        key_type: String,
+        settings: Map<String, Value>,
+    },
     /// The key is on the screen now.
     Appeared {
         instance: Instance,
@@ -24,7 +31,8 @@ pub enum ToModule {
         width: u16,
         height: u16,
     },
-    /// The key is not on the screen any more. The module must stop its work for it.
+    /// The key is not on the screen any more. The module must stop its work for it, or do only a
+    /// little to keep its picture ready.
     Disappeared {
         instance: Instance,
     },
@@ -85,6 +93,11 @@ mod tests {
     fn all_messages_survive_json() {
         let instance = Instance(7);
         let all = [
+            ToModule::Exists {
+                instance,
+                key_type: "play".into(),
+                settings: Map::new(),
+            },
             ToModule::Appeared {
                 instance,
                 key_type: "play".into(),

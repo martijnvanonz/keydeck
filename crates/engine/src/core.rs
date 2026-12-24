@@ -117,6 +117,8 @@ pub struct Core {
     held: BTreeMap<ButtonId, Instance>,
     gestures: Gestures,
     connected: bool,
+    /// The modules know all keys.
+    announced: bool,
     calm: bool,
     versions: u64,
     /// All animations count from here, so equal animations move together.
@@ -182,6 +184,7 @@ impl Core {
             held: BTreeMap::new(),
             gestures: Gestures::default(),
             connected: false,
+            announced: false,
             calm: false,
             versions: 0,
             start: now,
@@ -270,6 +273,9 @@ impl Core {
         match event {
             Event::Connected => {
                 self.connected = true;
+                if !std::mem::replace(&mut self.announced, true) {
+                    self.announce();
+                }
                 self.appear(now);
             }
             Event::Disconnected => {
@@ -325,6 +331,18 @@ impl Core {
                     }
                 }
             }
+        }
+    }
+
+    fn announce(&mut self) {
+        for instance in self.pages.concat() {
+            let key = &self.slots[&instance].key;
+            let message = ToModule::Exists {
+                instance,
+                key_type: key.key_type.clone(),
+                settings: key.settings.clone(),
+            };
+            self.send(instance, message);
         }
     }
 
@@ -447,8 +465,8 @@ impl Core {
     }
 
     fn set_picture(&mut self, instance: Instance, source: Source, now: Instant) {
-        // The module can send a picture just before it hears that the key is gone.
-        if !self.visible.values().any(|i| *i == instance) {
+        // A hidden key keeps its picture for later. The key of a closed list is really gone.
+        if !self.slots.contains_key(&instance) {
             return;
         }
         self.render(instance, source, now);
@@ -702,12 +720,12 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_key_never_paints() {
+    fn a_hidden_key_gets_ready_but_never_paints() {
         let mut t = Test::connected();
-        assert!(matches!(t.set_picture(A)[..], [Output::Render(_)]));
-        t.device(2, Event::Down(NEXT));
-        assert_eq!(t.rendered(3, A, 1, still(1)), []);
-        assert_eq!(t.set_picture(A), []);
+        assert!(matches!(t.set_picture(C)[..], [Output::Render(_)]));
+        assert_eq!(t.rendered(2, C, 1, still(3)), []);
+        // The page is complete at once when it opens.
+        assert!(shown(&t.device(3, Event::Down(NEXT))).contains(&(0, picture(3))));
         assert_eq!(t.set_picture(Instance(99)), []);
     }
 

@@ -2,6 +2,7 @@
 
 mod claude;
 mod draw;
+mod github;
 mod launcher;
 mod like;
 mod media;
@@ -13,6 +14,7 @@ use keydeck_engine::StartModule;
 pub fn all() -> Vec<StartModule> {
     vec![
         claude::START,
+        github::START,
         launcher::START,
         media::START,
         spotify::START,

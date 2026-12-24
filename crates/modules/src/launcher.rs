@@ -43,7 +43,10 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
     };
     for message in inbox {
         match message {
-            ToModule::Appeared {
+            ToModule::Exists {
+                instance, settings, ..
+            }
+            | ToModule::Appeared {
                 instance, settings, ..
             } => {
                 keys.entry(instance).or_insert_with(|| read(&settings));

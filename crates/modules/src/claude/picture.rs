@@ -133,6 +133,20 @@ fn draw_session(view: &View, at: Option<f64>) -> String {
 
 /// A project in the list of the plus key.
 pub fn project(look: &Look, lit: bool) -> Source {
+    draw_project(look, "", lit)
+}
+
+/// A project with the number of its open pull requests.
+pub fn pulls(look: &Look, open: u32, lit: bool) -> Source {
+    let number = if open > 0 {
+        count(91, open, "#3ddc68", "#06260f")
+    } else {
+        String::new()
+    };
+    draw_project(look, &number, lit)
+}
+
+fn draw_project(look: &Look, on_top: &str, lit: bool) -> Source {
     let name: String = if look.name.chars().count() > 13 {
         look.name.chars().take(12).chain(['…']).collect()
     } else {
@@ -144,7 +158,7 @@ pub fn project(look: &Look, lit: bool) -> Source {
     };
     let light = if lit { 0.25 } else { 0.0 };
     Source::svg(format!(
-        "{START}{}<rect x='7' y='82' width='102' height='27' fill='{}'/>{icon}{}<rect {TILE} fill='#fff' fill-opacity='{light}'/><rect {TRACK} stroke='#000' stroke-width='9'/></svg>",
+        "{START}{}<rect x='7' y='82' width='102' height='27' fill='{}'/>{icon}{}<rect {TILE} fill='#fff' fill-opacity='{light}'/><rect {TRACK} stroke='#000' stroke-width='9'/>{on_top}</svg>",
         tile(blend(look.colour, WHITE, 0.2), blend(look.colour, BLACK, 0.22)),
         hex(blend(look.colour, BLACK, 0.55)),
         big_letters(&name, 100, if name.chars().count() > 11 { 11 } else { 13 }, "#fff"),

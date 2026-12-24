@@ -93,6 +93,19 @@ fn run(
         match message {
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
+            Ok(ToModule::Exists {
+                instance, key_type, ..
+            }) => {
+                if let Some(media) = by_name(&key_type) {
+                    let key = Key {
+                        media,
+                        down: false,
+                        repeat: None,
+                    };
+                    let picture = draw_key(&key, silent);
+                    outbox.send(FromModule::SetPicture { instance, picture });
+                }
+            }
             Ok(ToModule::Appeared {
                 instance, key_type, ..
             }) => {

@@ -18,7 +18,7 @@ tells the engine "calm on" or "calm off" with a message.
 | `crates/platform` | Logi pause, system load, media keys, open apps and links, iTerm sessions, the glow, Spotify |
 | `crates/render` | ready (step 2) |
 | `crates/engine` | ready (step 2), tested with the fake keypad |
-| `crates/modules` | `claude`, `launcher`, `media`, `spotify` and `test`; more come later |
+| `crates/modules` | `claude`, `github`, `launcher`, `media`, `spotify` and `test`; more come later |
 | `crates/cli` | `keydeck run`, and the test commands |
 
 ## Rules
@@ -41,6 +41,7 @@ Engine to module:
 
 | Message | Data |
 |---|---|
+| `Exists` | instance, key type, settings; one time for each key, so that a hidden page can get ready |
 | `Appeared` | instance, key type, settings, key size |
 | `Disappeared` | instance |
 | `Down`, `Up` | instance |

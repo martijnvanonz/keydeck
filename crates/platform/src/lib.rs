@@ -1,5 +1,6 @@
 //! The parts that only exist on macOS.
 
+pub mod github;
 pub mod glow;
 pub mod iterm;
 pub mod load;

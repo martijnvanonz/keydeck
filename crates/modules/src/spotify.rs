@@ -403,6 +403,8 @@ impl Player {
                     std::thread::spawn(move || spotify::act(action));
                 }
             }
+            // The state of Spotify is only known while a key is on the screen.
+            ToModule::Exists { .. } => {}
             ToModule::Down { instance } => self.likes.pushed(instance, true),
             ToModule::Up { instance } => self.likes.pushed(instance, false),
         }

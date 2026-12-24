@@ -3,11 +3,11 @@
 //! `claude.session`: the first of these keys shows the first session, the second key the second, and
 //! so on. A tap goes to the session. `claude.new`: a list of projects; a tap on one starts Claude Code.
 
-mod picture;
-mod projects;
+pub mod picture;
+pub mod projects;
 mod sessions;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -30,6 +30,8 @@ pub const START: StartModule = StartModule {
 
 /// How often iTerm is asked while a session key is on the screen.
 const EACH: Duration = Duration::from_secs(2);
+/// While they are hidden, so that the page is ready when it opens.
+const EACH_HIDDEN: Duration = Duration::from_secs(15);
 /// After this many times without an answer, iTerm is seen as closed.
 const MAX_SILENT: u32 = 3;
 /// A key of the list. It cannot be in the settings file.
@@ -78,6 +80,7 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
         ask,
         projects: Projects::new(home),
         keys: BTreeMap::new(),
+        visible: BTreeSet::new(),
         sessions: None,
         silent: 0,
         waiting: false,
@@ -91,8 +94,10 @@ struct Claude {
     outbox: Outbox,
     ask: Sender<()>,
     projects: Projects,
-    /// Only the keys on the screen.
+    /// The keys of the settings, and those of the list while it is open.
     keys: BTreeMap<Instance, Key>,
+    /// The session keys on the screen.
+    visible: BTreeSet<Instance>,
     /// None before the first answer.
     sessions: Option<Vec<Info>>,
     silent: u32,
@@ -133,8 +138,12 @@ impl Claude {
 
     fn found(&mut self, found: Option<Vec<Info>>) {
         self.waiting = false;
-        // With no key on the screen, nobody asks until one appears.
-        self.next = self.has_session_keys().then(|| Instant::now() + EACH);
+        let each = if self.visible.is_empty() {
+            EACH_HIDDEN
+        } else {
+            EACH
+        };
+        self.next = self.has_session_keys().then(|| Instant::now() + each);
         match found {
             Some(found) => {
                 self.silent = 0;
@@ -182,6 +191,26 @@ impl Claude {
 
     fn message(&mut self, message: ToModule) {
         match message {
+            ToModule::Exists {
+                instance, key_type, ..
+            } => {
+                let key = if key_type == "session" {
+                    Key::Session(None)
+                } else {
+                    Key::New
+                };
+                self.keys.insert(instance, key);
+                self.light(instance, false);
+                self.ask();
+            }
+            ToModule::Appeared {
+                instance, key_type, ..
+            } if key_type == "session" => {
+                // It already shows the last state.
+                self.keys.entry(instance).or_insert(Key::Session(None));
+                self.visible.insert(instance);
+                self.ask();
+            }
             ToModule::Appeared {
                 instance,
                 key_type,
@@ -190,21 +219,17 @@ impl Claude {
             } => {
                 let path = settings.get("path").and_then(Value::as_str);
                 let key = match (&*key_type, path) {
-                    ("session", _) => Key::Session(None),
                     ("new", _) => Key::New,
                     (PROJECT, Some(path)) => Key::Project(path.into()),
                     _ => return,
                 };
                 self.keys.insert(instance, key);
                 self.light(instance, false);
-                if key_type == "session" {
-                    self.ask();
-                }
             }
             ToModule::Disappeared { instance } => {
-                self.keys.remove(&instance);
-                if !self.has_session_keys() {
-                    self.next = None;
+                self.visible.remove(&instance);
+                if matches!(self.keys.get(&instance), Some(Key::Project(_))) {
+                    self.keys.remove(&instance);
                 }
             }
             ToModule::Down { instance } => self.light(instance, true),

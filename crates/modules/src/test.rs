@@ -49,7 +49,7 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
                 });
                 instance
             }
-            ToModule::Disappeared { .. } => continue,
+            ToModule::Exists { .. } | ToModule::Disappeared { .. } => continue,
             ToModule::Down { instance } => {
                 if let Some(c) = counters.get_mut(&instance) {
                     c.down = true;
