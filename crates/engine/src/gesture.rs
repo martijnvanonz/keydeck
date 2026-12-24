@@ -6,13 +6,15 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use keydeck_device::ButtonId;
+use serde::{Deserialize, Serialize};
 
 /// A key that is down this long is a long press. It is reported while the key is still down.
 pub const LONG_PRESS: Duration = Duration::from_millis(500);
 /// The next push of a double or triple tap must start this soon after the one before ended.
 pub const TAP_GAP: Duration = Duration::from_millis(250);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Gesture {
     Tap,
     DoubleTap,
