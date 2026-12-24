@@ -43,5 +43,5 @@ The keypad answers each packet: `header, status, pictures`. `pictures` is the nu
 completed; add them for all packets. Status `0xfb`: the screen was busy and the missing pictures are **lost**.
 This happens when updates come faster than one each 33 ms. The number of keys in an update does not matter.
 
-**Exclusive access.** When we open the keypad with the macOS "seize" option, no message of the Logi service
-reached it in a test of 12 seconds, while the service ran.
+**Exclusive access: not proven.** When we open the keypad with the macOS "seize" option, two short tests saw
+no message of the Logi service. But the service had just started, so maybe it did not use the keypad yet.

@@ -3,7 +3,7 @@
 Our own software for the Logitech MX Creative Keypad. It talks directly to the keypad, without
 Logi Options+. (The name is a working name.)
 
-Step 1 is ready: the driver, a keypad without hardware for tests, and test commands.
+Step 1: the driver, a keypad without hardware for tests, and test commands.
 
 ```sh
 cargo build --release

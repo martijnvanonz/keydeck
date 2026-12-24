@@ -106,6 +106,8 @@ impl MxKeypad {
             wanted: BTreeMap::new(),
             queue: VecDeque::new(),
             brightness: None,
+            keys: BTreeSet::new(),
+            page_buttons: BTreeSet::new(),
         };
         let thread = std::thread::Builder::new()
             .name("mx-keypad".into())
@@ -187,6 +189,9 @@ struct Worker {
     /// The keys whose newest picture is not sent yet, each key one time.
     queue: VecDeque<ButtonId>,
     brightness: Option<u8>,
+    /// The buttons that are down.
+    keys: BTreeSet<ButtonId>,
+    page_buttons: BTreeSet<ButtonId>,
 }
 
 /// The owner dropped the surface.
@@ -204,6 +209,9 @@ impl Worker {
                         Ok(Closed) => return,
                         Err(e) => log::warn!("keypad connection lost: {e:#}"),
                     }
+                    // Nobody tells us later that these came up.
+                    report(&self.events, &mut self.keys, vec![]);
+                    report(&self.events, &mut self.page_buttons, vec![]);
                     let _ = self.events.send(Event::Disconnected);
                 }
                 Err(e) if !reported => {
@@ -244,8 +252,6 @@ impl Worker {
     fn serve(&mut self, device: &HidDevice, features: Features) -> anyhow::Result<Closed> {
         self.queue = self.wanted.keys().copied().collect();
         let mut sent_brightness = None;
-        let mut keys = BTreeSet::new();
-        let mut page_buttons = BTreeSet::new();
         let mut in_flight: Option<Update> = None;
         let mut last_update: Option<Instant> = None;
         let mut lost = 0;
@@ -330,8 +336,8 @@ impl Worker {
             }
             log::trace!("in {:02x?}", &buffer[..n]);
             match protocol::parse(features, &buffer[..n]) {
-                Message::Keys(down) => self.report(&mut keys, down),
-                Message::PageButtons(down) => self.report(&mut page_buttons, down),
+                Message::Keys(down) => report(&self.events, &mut self.keys, down),
+                Message::PageButtons(down) => report(&self.events, &mut self.page_buttons, down),
                 Message::Shown { packet, pictures } => {
                     let Some(update) = in_flight.as_mut() else {
                         continue;
@@ -414,18 +420,18 @@ impl Worker {
             }
         }
     }
+}
 
-    /// Compares the buttons that are down now with those before, and reports the changes.
-    fn report(&self, before: &mut BTreeSet<ButtonId>, down: Vec<ButtonId>) {
-        let now: BTreeSet<ButtonId> = down.into_iter().collect();
-        for &id in before.difference(&now) {
-            let _ = self.events.send(Event::Up(id));
-        }
-        for &id in now.difference(before) {
-            let _ = self.events.send(Event::Down(id));
-        }
-        *before = now;
+/// Compares the buttons that are down now with those before, and reports the changes.
+fn report(events: &Sender<Event>, before: &mut BTreeSet<ButtonId>, down: Vec<ButtonId>) {
+    let now: BTreeSet<ButtonId> = down.into_iter().collect();
+    for &id in before.difference(&now) {
+        let _ = events.send(Event::Up(id));
     }
+    for &id in now.difference(before) {
+        let _ = events.send(Event::Down(id));
+    }
+    *before = now;
 }
 
 /// Sees that the Mac slept: `Instant` stops during sleep on macOS, `SystemTime` does not.
@@ -479,4 +485,21 @@ fn find_feature(device: &HidDevice, id: u16) -> anyhow::Result<u8> {
         }
     }
     anyhow::bail!("no answer for feature {id:#06x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_only_changes_and_releases_all_at_the_end() {
+        let (tx, rx) = channel();
+        let mut held = BTreeSet::new();
+        report(&tx, &mut held, vec![1, 2]);
+        report(&tx, &mut held, vec![2, 3]);
+        report(&tx, &mut held, vec![]);
+        use Event::{Down, Up};
+        let events: Vec<Event> = rx.try_iter().collect();
+        assert_eq!(events, [Down(1), Down(2), Up(1), Down(3), Up(2), Up(3)]);
+    }
 }

@@ -126,6 +126,7 @@ fn demo(
         }
     });
     println!("{:?}", s.stats());
+    s.set_brightness(100);
     clear(s)
 }
 

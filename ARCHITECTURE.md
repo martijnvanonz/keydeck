@@ -9,11 +9,12 @@
 ```
 
 A layer knows only the layers below it. `platform` is used by modules and by the main program,
-never by `device`, `render` or `engine`.
+never by `device`, `render` or `engine`. Example: the main program reads the system load, and
+tells the engine "calm on" or "calm off" with a message.
 
 | Crate | State |
 |---|---|
-| `crates/device` | ready (step 1) |
+| `crates/device` | step 1; key pushes and long use are not tested on the keypad yet |
 | `crates/platform` | Logi pause only |
 | `crates/cli` | test commands only |
 | `render`, `engine`, `modules` | step 2 and later |
