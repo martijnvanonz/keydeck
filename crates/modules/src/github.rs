@@ -50,10 +50,16 @@ enum State {
     Empty,
 }
 
+/// How long keydeck waits until the user chose the projects, and how often it looks.
+const CHOOSE: Duration = Duration::from_secs(5 * 60);
+const CHOOSE_EACH: Duration = Duration::from_secs(4);
+
 enum Mail {
     Engine(ToModule),
     Found(Result<Vec<Repo>, Error>),
     Code(String),
+    /// The user must choose the projects that keydeck can read.
+    Choose,
     /// The login ended, good or not.
     LoggedIn(Result<(), Error>),
     End,
@@ -110,6 +116,7 @@ fn run(inbox: Receiver<ToModule>, outbox: Outbox) {
                 keys.answer(found);
             }
             Ok(Mail::Code(code)) => keys.set(State::Code(code)),
+            Ok(Mail::Choose) => keys.set(State::Empty),
             Ok(Mail::LoggedIn(result)) => {
                 if keys.logged_in(result) {
                     asked = None;
@@ -301,15 +308,25 @@ fn state_picture(state: &State, down: bool) -> Source {
     draw::key(&content, down)
 }
 
-/// Opens the page of GitHub, and waits until the user typed the code there.
+/// Opens the page of GitHub, and waits until the user typed the code there and chose the projects.
 fn log_in(mail: &Sender<Mail>) -> Result<(), Error> {
     let login = Login::new();
     let code = login.start()?;
     let _ = mail.send(Mail::Code(code.text.clone()));
     open_page(code.page.clone());
     login.wait(&code)?;
-    if !login.is_installed()? {
-        open_page(INSTALL.into());
+    if login.is_installed()? {
+        return Ok(());
+    }
+    let _ = mail.send(Mail::Choose);
+    open_page(INSTALL.into());
+    // Before that, GitHub only gives the public projects.
+    let until = Instant::now() + CHOOSE;
+    while Instant::now() < until {
+        std::thread::sleep(CHOOSE_EACH);
+        if login.is_installed().unwrap_or(false) {
+            break;
+        }
     }
     Ok(())
 }
@@ -436,6 +453,9 @@ mod tests {
         keys.set(State::Code("ABCD-1234".into()));
         keys.answer(Err(Error::Login));
         assert_eq!(keys.state, State::Code("ABCD-1234".into()));
+        keys.set(State::Empty);
+        keys.answer(Ok(Vec::new()));
+        assert_eq!(keys.state, State::Empty);
         assert!(!keys.logged_in(Err(Error::Other("no".into()))));
         assert_eq!(keys.state, State::Login);
         assert!(keys.logged_in(Ok(())));
