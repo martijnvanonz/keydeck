@@ -4,7 +4,7 @@ Our own software for the Logitech MX Creative Keypad. It talks directly to the k
 Logi Options+. (The name is a working name.)
 
 Ready: the driver, a keypad without hardware for tests, the engine (pages, settings, gestures, animations,
-calm mode), and keys for sound, music, brightness, apps and links.
+calm mode), and keys for sound, music, brightness, apps, links and Claude Code sessions.
 
 ```sh
 cargo build --release
@@ -23,6 +23,22 @@ While a command runs, it stops the Logi Plugin Service, and it starts the servic
 The first push of a media key makes macOS ask for the Accessibility permission. Give it to the program that
 starts keydeck, for example your terminal. The brightness of external monitors needs a program such as
 MonitorControl, which reacts to the brightness keys.
+
+## Claude Code sessions
+
+The `claude.session` keys show the Claude Code sessions in iTerm2 (3.7 or later, with its `it2` program): a white
+light runs while Claude works, amber means that it needs you, green is done, purple means that subagents
+still run. `~/.config/keydeck/projects.json` gives each project its look. Only `path` is necessary:
+
+```json5
+[
+  // The order here is the order in the list of the plus key.
+  {"path": "~/code/my-app", "name": "My App", "color": "#0f766e", "icon": "~/code/my-app/icon.png", "letters": "MA"},
+]
+```
+
+The number of subagents comes from the hook of the ClaudeDeck plugin. Without it, a session whose
+subagents still run shows as done.
 
 - Design: [ARCHITECTURE.md](ARCHITECTURE.md)
 - The protocol of the keypad: [docs/mx-keypad-protocol.md](docs/mx-keypad-protocol.md)

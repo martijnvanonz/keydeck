@@ -46,7 +46,28 @@ pub enum ToModule {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "message", rename_all = "snake_case")]
 pub enum FromModule {
-    SetPicture { instance: Instance, picture: Source },
+    SetPicture {
+        instance: Instance,
+        picture: Source,
+    },
+    /// Shows a list over the full screen, in place of the page of this key. The engine adds a
+    /// "back" key, and a "more" key for a long list. Each item becomes an instance of the same
+    /// module, with its own `Appeared`. The instance ends when the list closes.
+    OpenList {
+        instance: Instance,
+        items: Vec<ListItem>,
+    },
+    /// Goes back to the page. The instance is the key that opened the list.
+    CloseList {
+        instance: Instance,
+    },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ListItem {
+    pub key_type: String,
+    #[serde(default)]
+    pub settings: Map<String, Value>,
 }
 
 #[cfg(test)]
@@ -96,5 +117,19 @@ mod tests {
             serde_json::from_value::<FromModule>(value).unwrap(),
             message
         );
+        let item = ListItem {
+            key_type: "a".into(),
+            settings: Map::new(),
+        };
+        for message in [
+            FromModule::OpenList {
+                instance,
+                items: vec![item],
+            },
+            FromModule::CloseList { instance },
+        ] {
+            let text = serde_json::to_string(&message).unwrap();
+            assert_eq!(serde_json::from_str::<FromModule>(&text).unwrap(), message);
+        }
     }
 }

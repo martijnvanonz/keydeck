@@ -15,10 +15,10 @@ tells the engine "calm on" or "calm off" with a message.
 | Crate | State |
 |---|---|
 | `crates/device` | ready (step 1), tested on the keypad |
-| `crates/platform` | Logi pause, system load, media keys, open apps and links |
+| `crates/platform` | Logi pause, system load, media keys, open apps and links, iTerm sessions, the glow |
 | `crates/render` | ready (step 2) |
 | `crates/engine` | ready (step 2), tested with the fake keypad |
-| `crates/modules` | `launcher`, `media` and `test`; more come later |
+| `crates/modules` | `claude`, `launcher`, `media` and `test`; more come later |
 | `crates/cli` | `keydeck run`, and the test commands |
 
 ## Rules
@@ -51,6 +51,8 @@ Module to engine:
 | Message | Data |
 |---|---|
 | `SetPicture` | instance, and one of: SVG, image, or frames with a time for each frame. Frames can have a separate still picture for calm mode; without it, calm mode shows the first frame |
+| `OpenList` | instance, and items with a key type and settings. The list covers the full screen. The engine adds "back" and "more". Each item becomes an instance of the same module until the list closes |
+| `CloseList` | the instance that opened the list |
 
 A key has up to four actions: tap, double tap, triple tap and long press. The settings say which ones
 a key has. The highest number of taps acts at once on release. A lower number first waits 250 ms.
@@ -65,8 +67,8 @@ a key has. The highest number of taps acts at once on release. A lower number fi
 - The engine keeps the last picture of a hidden key, and shows it at once when its page comes back.
 - All animations count from one start time and change on ticks of 34 ms. With no animation on the
   screen there are no ticks.
-- `Core` holds the keys on the screen apart from the list of pages, so that a page that is not in the
-  settings file (a long project list) can come later.
+- "Back", "more" and the page buttons act when they go down. Their release on the new page does nothing.
+  A page button also closes a list.
 
 ## Limits of the keypad that the design must respect
 

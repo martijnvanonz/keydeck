@@ -11,6 +11,9 @@ keydeck-render.workspace = true
 log.workspace = true
 serde_json.workspace = true
 base64 = "0.23"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+json5 = "1"
+serde.workspace = true
 
 [dev-dependencies]
 keydeck-device.workspace = true

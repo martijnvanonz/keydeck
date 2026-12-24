@@ -75,5 +75,5 @@ fn the_example_settings_are_correct() {
     let modules = keydeck_modules::all();
     let types: Vec<&str> = modules.iter().flat_map(|m| m.types).copied().collect();
     let text = include_str!("../../../config.example.toml");
-    assert_eq!(Config::parse(text, &types, 9).unwrap().pages.len(), 2);
+    assert_eq!(Config::parse(text, &types, 9).unwrap().pages.len(), 3);
 }

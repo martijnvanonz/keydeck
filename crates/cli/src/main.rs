@@ -19,6 +19,7 @@ const USAGE: &str = "\
 keydeck run   [settings]   the real program; settings: ~/.config/keydeck/config.toml
 keydeck pictures <folder> [settings]
                            saves a picture of each page, without a keypad
+keydeck glow <colour>      a short glow around the iTerm window; the Claude keys use it
 
 keydeck demo  [seconds]    colours on all keys; a push makes a key white
 keydeck gestures [seconds] tap = blue, double = green, triple = orange, long = purple
@@ -48,6 +49,10 @@ fn main() -> anyhow::Result<()> {
         let (surface, handle) = FakeSurface::mx_keypad();
         rainbow(&surface)?;
         return handle.save_png(path);
+    }
+    if command == "glow" {
+        let colour = args.get(1).context(USAGE)?;
+        return keydeck_platform::glow::show(colour).map_err(anyhow::Error::msg);
     }
     if command == "run" {
         let path = settings_path(args.get(1))?;

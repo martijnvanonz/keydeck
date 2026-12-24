@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 use keydeck_device::{ButtonId, Event, Picture, Screen, SurfaceInfo};
 use keydeck_render::{Rendered, Source};
 
-use crate::config::{Config, Key};
+use crate::config::{Actions, Config, Key};
 use crate::gesture::{Gesture, Gestures, Wanted};
-use crate::message::{FromModule, Instance, ToModule};
+use crate::message::{FromModule, Instance, ListItem, ToModule};
 
 /// The one clock of all animations. The keypad takes one update each 33 ms.
 pub const TICK: Duration = Duration::from_millis(34);
@@ -45,6 +45,21 @@ pub struct Job {
     pub height: u16,
 }
 
+/// The keys that the engine adds to a list. They belong to no module.
+const BACK: Instance = Instance(u32::MAX);
+const MORE: Instance = Instance(u32::MAX - 1);
+const NO_MODULE: &str = "";
+const BACK_PICTURE: &str = "<path d='M66 36 l-22 22 l22 22' fill='none' stroke='#9a9daa' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/>";
+const MORE_PICTURE: &str = "<g fill='#e9eaee'><circle cx='36' cy='58' r='6.5'/><circle cx='58' cy='58' r='6.5'/><circle cx='80' cy='58' r='6.5'/></g>";
+
+/// A list that a key opened over the page.
+struct List {
+    owner: Instance,
+    items: Vec<Instance>,
+    /// The part of a long list that is on the screen.
+    part: usize,
+}
+
 struct Slot {
     key: Key,
     screen: Screen,
@@ -55,14 +70,34 @@ struct Slot {
     version: u64,
 }
 
+impl Slot {
+    /// A key that is not in the settings file.
+    fn new(module: &str, item: ListItem, screen: Screen) -> Self {
+        Self {
+            key: Key {
+                button: 0,
+                module: module.into(),
+                key_type: item.key_type,
+                settings: item.settings,
+                actions: Actions::default(),
+            },
+            screen,
+            rendered: None,
+            version: 0,
+        }
+    }
+}
+
 pub struct Core {
     slots: BTreeMap<Instance, Slot>,
     /// The instances of each page.
     pages: Vec<Vec<Instance>>,
     page: usize,
+    list: Option<List>,
+    next_instance: u32,
     /// The instance of each key on the screen. Empty while there is no keypad.
     visible: BTreeMap<ButtonId, Instance>,
-    screens: Vec<ButtonId>,
+    screens: Vec<(ButtonId, Screen)>,
     /// The buttons for the page before and the page after.
     page_buttons: [Option<ButtonId>; 2],
     /// What each key shows. The surface restores it after a lost connection.
@@ -113,13 +148,23 @@ impl Core {
                 Ok((id, Picture::from_rgb(s.width, s.height, &rgb, 90)?))
             })
             .collect::<anyhow::Result<_>>()?;
+        let next_instance = slots.len() as u32;
+        let (_, screen) = info
+            .screens()
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("the device has no screens"))?;
+        for instance in [BACK, MORE] {
+            slots.insert(instance, Slot::new(NO_MODULE, ListItem::default(), screen));
+        }
         let mut others = info.buttons.iter().filter(|b| b.screen.is_none());
         Ok(Self {
             slots,
             pages,
             page: 0,
+            list: None,
+            next_instance,
             visible: BTreeMap::new(),
-            screens: info.screens().map(|(id, _)| id).collect(),
+            screens: info.screens().collect(),
             page_buttons: [others.next().map(|b| b.id), others.next().map(|b| b.id)],
             shown: BTreeMap::new(),
             held: BTreeMap::new(),
@@ -140,6 +185,14 @@ impl Core {
             Input::Device(event) => self.device(event, now),
             Input::Module(FromModule::SetPicture { instance, picture }) => {
                 self.set_picture(instance, picture);
+            }
+            Input::Module(FromModule::OpenList { instance, items }) => {
+                self.open_list(instance, items, now);
+            }
+            Input::Module(FromModule::CloseList { instance }) => {
+                if self.list.as_ref().is_some_and(|l| l.owner == instance) {
+                    self.change_view(now, |core| core.drop_list());
+                }
             }
             Input::Rendered {
                 instance,
@@ -205,20 +258,28 @@ impl Core {
                 } else {
                     1
                 };
-                if self.connected && count > 1 {
-                    // A tap just before the page button is a real tap.
-                    for (button, gesture) in self.gestures.finish_taps() {
-                        self.gesture(button, gesture);
-                    }
-                    self.disappear();
-                    self.page = (self.page + step) % count;
-                    self.appear(now);
+                if self.connected && (count > 1 || self.list.is_some()) {
+                    self.change_view(now, |core| {
+                        core.drop_list();
+                        core.page = (core.page + step) % count;
+                    });
                 }
             }
             Event::Down(button) => {
                 let Some(&instance) = self.visible.get(&button) else {
                     return;
                 };
+                if instance == BACK {
+                    return self.change_view(now, |core| core.drop_list());
+                }
+                if instance == MORE {
+                    return self.change_view(now, |core| {
+                        let parts = core.list_parts();
+                        if let Some(list) = &mut core.list {
+                            list.part = (list.part + 1) % parts;
+                        }
+                    });
+                }
                 let wanted = self
                     .slots
                     .get(&instance)
@@ -245,9 +306,20 @@ impl Core {
     fn appear(&mut self, now: Instant) {
         // The device can say `Connected` two times.
         self.disappear();
-        for instance in self.pages[self.page].clone() {
+        for (button, instance) in self.layout() {
+            self.visible.insert(button, instance);
             let slot = &self.slots[&instance];
-            self.visible.insert(slot.key.button, instance);
+            if slot.key.module == NO_MODULE {
+                if slot.rendered.is_none() {
+                    let content = if instance == BACK {
+                        BACK_PICTURE
+                    } else {
+                        MORE_PICTURE
+                    };
+                    self.render(instance, Source::svg(format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'><rect width='116' height='116' fill='#08080a'/><rect x='7' y='7' width='102' height='102' rx='15' fill='#17181e'/>{content}</svg>")));
+                }
+                continue;
+            }
             let message = ToModule::Appeared {
                 instance,
                 key_type: slot.key.key_type.clone(),
@@ -258,6 +330,84 @@ impl Core {
             self.send(instance, message);
         }
         self.paint(now);
+    }
+
+    /// The keys that belong on the screen now: the list, or else the page.
+    fn layout(&self) -> Vec<(ButtonId, Instance)> {
+        let Some(list) = &self.list else {
+            let button = |i: &Instance| (self.slots[i].key.button, *i);
+            return self.pages[self.page].iter().map(button).collect();
+        };
+        let buttons: Vec<ButtonId> = self.screens.iter().map(|(id, _)| *id).collect();
+        let part = list.items.chunks(self.list_room()).nth(list.part);
+        let items = part.unwrap_or_default().iter().copied();
+        let mut keys: Vec<_> = buttons.iter().copied().zip(items).collect();
+        let mut last = buttons.iter().rev().copied();
+        keys.extend(last.next().map(|b| (b, BACK)));
+        if self.list_parts() > 1 {
+            keys.extend(last.next().map(|b| (b, MORE)));
+        }
+        keys
+    }
+
+    /// How many items fit on the screen next to "back", and "more" when it is necessary.
+    fn list_room(&self) -> usize {
+        let items = self.list.as_ref().map_or(0, |l| l.items.len());
+        let room = self.screens.len().saturating_sub(1);
+        if items > room {
+            room.saturating_sub(1)
+        } else {
+            room
+        }
+        .max(1)
+    }
+
+    fn list_parts(&self) -> usize {
+        let items = self.list.as_ref().map_or(0, |l| l.items.len());
+        items.div_ceil(self.list_room()).max(1)
+    }
+
+    fn open_list(&mut self, owner: Instance, items: Vec<ListItem>, now: Instant) {
+        // The page of the key can be gone when the message comes.
+        if self.list.is_some() || !self.visible.values().any(|i| *i == owner) {
+            return;
+        }
+        let slot = &self.slots[&owner];
+        let (module, screen) = (slot.key.module.clone(), slot.screen);
+        let mut instances = Vec::new();
+        for item in items {
+            let instance = Instance(self.next_instance);
+            self.next_instance += 1;
+            self.slots
+                .insert(instance, Slot::new(&module, item, screen));
+            instances.push(instance);
+        }
+        self.change_view(now, |core| {
+            core.list = Some(List {
+                owner,
+                items: instances,
+                part: 0,
+            });
+        });
+    }
+
+    fn drop_list(&mut self) {
+        for instance in self.list.take().into_iter().flat_map(|l| l.items) {
+            self.slots.remove(&instance);
+        }
+    }
+
+    /// Takes the keys away, makes the change, and shows the keys that belong on the screen then.
+    fn change_view(&mut self, now: Instant, change: impl FnOnce(&mut Self)) {
+        // A tap that still waited for one more tap is a real tap.
+        for (button, gesture) in self.gestures.finish_taps() {
+            self.gesture(button, gesture);
+        }
+        self.disappear();
+        change(self);
+        if self.connected {
+            self.appear(now);
+        }
     }
 
     fn disappear(&mut self) {
@@ -276,6 +426,10 @@ impl Core {
         if !self.visible.values().any(|i| *i == instance) {
             return;
         }
+        self.render(instance, source);
+    }
+
+    fn render(&mut self, instance: Instance, source: Source) {
         self.versions += 1;
         let screen = self.slots[&instance].screen;
         self.out.push(Output::Render(Job {
@@ -303,7 +457,8 @@ impl Core {
     }
 
     fn send(&mut self, instance: Instance, message: ToModule) {
-        if let Some(slot) = self.slots.get(&instance) {
+        let slot = self.slots.get(&instance);
+        if let Some(slot) = slot.filter(|s| s.key.module != NO_MODULE) {
             self.out.push(Output::Send {
                 module: slot.key.module.clone(),
                 message,
@@ -319,7 +474,7 @@ impl Core {
         }
         let time = now.saturating_duration_since(self.start);
         let mut next: Option<Duration> = None;
-        for button in &self.screens {
+        for (button, _) in &self.screens {
             let rendered = self
                 .visible
                 .get(button)
@@ -575,6 +730,62 @@ mod tests {
             1,
             "the held key is no tap"
         );
+    }
+
+    fn open(t: &mut Test, count: usize) -> Vec<Output> {
+        let items = vec![ListItem::default(); count];
+        t.input(
+            1,
+            Input::Module(FromModule::OpenList { instance: A, items }),
+        )
+    }
+
+    fn items(outputs: &[Output]) -> Vec<u32> {
+        appeared(outputs).into_iter().map(|i| i.0).collect()
+    }
+
+    #[test]
+    fn a_short_list_has_a_back_key() {
+        let mut t = Test::connected();
+        let out = open(&mut t, 8);
+        assert_eq!(sent(&out)[0], ToModule::Disappeared { instance: A });
+        assert_eq!(items(&out), (3..11).collect::<Vec<_>>());
+        assert_eq!(t.core.visible[&8], BACK);
+        let out = t.device(2, Event::Down(8));
+        assert_eq!(appeared(&out), [A, B]);
+        assert_eq!(t.device(3, Event::Up(8)), [], "the release does nothing");
+        assert_eq!(t.core.slots.len(), 5, "the items are forgotten");
+    }
+
+    #[test]
+    fn a_long_list_goes_around_with_the_more_key() {
+        let mut t = Test::connected();
+        assert_eq!(items(&open(&mut t, 9)), (3..10).collect::<Vec<_>>());
+        assert_eq!(t.core.visible[&7], MORE);
+        assert_eq!(items(&t.device(2, Event::Down(7))), [10, 11]);
+        assert_eq!(items(&t.device(3, Event::Down(7))).len(), 7);
+    }
+
+    #[test]
+    fn a_list_closes_from_its_module_or_with_a_page_button() {
+        let mut t = Test::connected();
+        open(&mut t, 2);
+        let wrong = Input::Module(FromModule::CloseList { instance: B });
+        assert_eq!(t.input(2, wrong), []);
+        let close = Input::Module(FromModule::CloseList { instance: A });
+        assert_eq!(appeared(&t.input(3, close)), [A, B]);
+
+        open(&mut t, 2);
+        assert_eq!(appeared(&t.device(4, Event::Down(NEXT))), [C]);
+        assert_eq!(open(&mut t, 2), [], "a hidden key opens nothing");
+    }
+
+    #[test]
+    fn a_list_survives_a_lost_connection() {
+        let mut t = Test::connected();
+        open(&mut t, 2);
+        t.device(2, Event::Disconnected);
+        assert_eq!(items(&t.device(3, Event::Connected)), [3, 4]);
     }
 
     fn animation(calm: Option<Picture>) -> Rendered {

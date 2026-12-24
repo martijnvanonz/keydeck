@@ -15,6 +15,10 @@
 #               the name after the dot is also an action for a gesture
 #   launcher.open
 #               settings: open (an app, a file or a web page), label, icon (SVG, PNG or JPEG file), colour
+#   claude.session
+#               a Claude Code session in iTerm2: the first of these keys shows the first session, and so on
+#   claude.new  a list of projects; a tap on one starts Claude Code in a new iTerm2 window
+#               names, colours and icons: projects.json in this folder, see README.md
 
 [[pages]]
 name = "music"
@@ -70,3 +74,42 @@ settings = { open = "https://github.com", label = "GitHub", colour = "#24292f" }
 key = 2
 type = "launcher.open"
 settings = { open = "~/Downloads", label = "Downloads" }
+
+[[pages]]
+name = "claude"
+
+[[pages.keys]]
+key = 1
+type = "claude.session"
+
+[[pages.keys]]
+key = 2
+type = "claude.session"
+
+[[pages.keys]]
+key = 3
+type = "claude.session"
+
+[[pages.keys]]
+key = 4
+type = "claude.session"
+
+[[pages.keys]]
+key = 5
+type = "claude.session"
+
+[[pages.keys]]
+key = 6
+type = "claude.session"
+
+[[pages.keys]]
+key = 7
+type = "claude.session"
+
+[[pages.keys]]
+key = 8
+type = "claude.session"
+
+[[pages.keys]]
+key = 9
+type = "claude.new"

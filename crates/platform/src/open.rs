@@ -8,8 +8,17 @@ use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 /// Opens a web address, an app or a file, as a double click does. It waits until macOS took it.
 pub fn open(target: &str) -> Result<(), String> {
+    run(&[target])
+}
+
+/// Opens an app by its name, or brings it to the front.
+pub fn open_app(name: &str) -> Result<(), String> {
+    run(&["-a", name])
+}
+
+fn run(args: &[&str]) -> Result<(), String> {
     let out = Command::new("/usr/bin/open")
-        .arg(target)
+        .args(args)
         .output()
         .map_err(|e| e.to_string())?;
     if out.status.success() {
