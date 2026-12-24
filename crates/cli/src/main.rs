@@ -254,7 +254,12 @@ fn run(
         let engine = keydeck_engine::start(Box::new(keypad), config, modules)?;
         let mut switch = CalmSwitch::default();
         engine.set_calm(options.calm.unwrap_or(false));
-        say("keydeck runs".into());
+        if keydeck_platform::media::allowed() {
+            say("keydeck runs".into());
+        } else {
+            log::warn!("the media keys need the Accessibility permission of macOS");
+            say("The media keys need the Accessibility permission".into());
+        }
         let next = loop {
             let load_now = keydeck_platform::load::per_core().filter(|_| options.calm.is_none());
             if let Some(on) = load_now.and_then(|load| switch.update(load)) {

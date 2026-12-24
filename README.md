@@ -26,7 +26,8 @@ scripts/install.sh remove   # takes it away; your settings stay
 ```
 
 An icon in the menu bar opens the settings, loads them again, and quits. macOS asks for the permissions of
-keydeck itself the first time: Accessibility for the media keys, and the control of Spotify. Messages are in
+keydeck itself the first time: Accessibility for the media keys, and the control of Spotify. After you
+allow Accessibility, quit keydeck and open it again: only a new start gets the permission. Messages are in
 `~/Library/Logs/keydeck.log`. Only one keydeck can run, so quit it before you use the commands above.
 
 While a command runs, it stops the Logi Plugin Service, and it starts the service again at the end

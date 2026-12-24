@@ -23,9 +23,14 @@ pub enum MediaKey {
     Previous = 18,
 }
 
+/// True when macOS lets this program press keys.
+pub fn allowed() -> bool {
+    CGPreflightPostEventAccess()
+}
+
 /// Pushes and releases the key. Without the permission of macOS it asks the user for it, and fails.
 pub fn press(key: MediaKey) -> Result<(), &'static str> {
-    if !CGPreflightPostEventAccess() {
+    if !allowed() {
         CGRequestPostEventAccess();
         return Err(
             "macOS does not allow it yet: System Settings, Privacy & Security, Accessibility",
@@ -47,6 +52,7 @@ pub fn press(key: MediaKey) -> Result<(), &'static str> {
         .ok_or("macOS did not make the key event")?;
         CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
     }
+    log::info!("pressed {key:?}");
     Ok(())
 }
 
