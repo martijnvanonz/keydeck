@@ -56,6 +56,7 @@ pub enum Event {
     /// The device is ready. It comes again after a lost connection. The surface has then
     /// already restored the pictures and the brightness.
     Connected,
+    /// The connection is lost. `Up` for each key that was down comes after it.
     Disconnected,
     Down(ButtonId),
     Up(ButtonId),

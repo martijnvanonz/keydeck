@@ -209,10 +209,7 @@ impl Worker {
                         Ok(Closed) => return,
                         Err(e) => log::warn!("keypad connection lost: {e:#}"),
                     }
-                    // Nobody tells us later that these came up.
-                    report(&self.events, &mut self.keys, vec![]);
-                    report(&self.events, &mut self.page_buttons, vec![]);
-                    let _ = self.events.send(Event::Disconnected);
+                    self.disconnected();
                 }
                 Err(e) if !reported => {
                     log::warn!("no keypad: {e:#}");
@@ -233,6 +230,14 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// `Disconnected` comes first: a key that was held must not look like a finished tap.
+    fn disconnected(&mut self) {
+        let _ = self.events.send(Event::Disconnected);
+        // Nobody tells us later that these came up.
+        report(&self.events, &mut self.keys, vec![]);
+        report(&self.events, &mut self.page_buttons, vec![]);
     }
 
     fn store(&mut self, command: Command) {
@@ -501,5 +506,26 @@ mod tests {
         use Event::{Down, Up};
         let events: Vec<Event> = rx.try_iter().collect();
         assert_eq!(events, [Down(1), Down(2), Up(1), Down(3), Up(2), Up(3)]);
+    }
+
+    #[test]
+    fn a_held_key_comes_up_after_the_disconnect_and_not_before() {
+        let (_commands, command_rx) = channel();
+        let (tx, rx) = channel();
+        let mut worker = Worker {
+            info: info(),
+            commands: command_rx,
+            events: tx,
+            stats: Arc::default(),
+            wanted: BTreeMap::new(),
+            queue: VecDeque::new(),
+            brightness: None,
+            keys: BTreeSet::from([4]),
+            page_buttons: BTreeSet::from([9]),
+        };
+        worker.disconnected();
+        let events: Vec<Event> = rx.try_iter().collect();
+        assert_eq!(events, [Event::Disconnected, Event::Up(4), Event::Up(9)]);
+        assert!(worker.keys.is_empty() && worker.page_buttons.is_empty());
     }
 }
